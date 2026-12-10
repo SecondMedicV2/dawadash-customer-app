@@ -8,8 +8,31 @@ import {
   loadStoredSession,
   saveStoredSession,
 } from './apiClient';
+import { appHomeUrl, erpCustomerApi, isErpBackend } from './erpApi';
+import { onPush, pushToken, startPush } from './push';
+import { notify } from './ui';
 
 const Ctx = createContext(null);
+
+const defaultApi = isErpBackend ? erpCustomerApi : customerApi;
+const nativeShell = () => (typeof window !== 'undefined' ? window.DawaDashNative ?? null : null);
+const shellCanOpenGoogle = () => typeof nativeShell()?.openGoogleSignIn === 'function';
+
+// After Google (or the emailed link) the page opens with the session in its #hash: keep it, then drop it from the
+// address bar (and from history) before anything else reads the URL.
+function takeSessionFromAddressBar() {
+  if (!isErpBackend || typeof window === 'undefined' || !window.location) return null;
+  const result = erpCustomerApi.takeSessionFromUrl(window.location.href);
+  const query = new URLSearchParams(window.location.search);
+  // `auth` is added by the Android shell on the way back from Google (MainActivity.handleAuthReturn).
+  if ((result || query.has('auth')) && window.history?.replaceState) {
+    ['auth', 'error', 'error_code', 'error_description'].forEach((k) => query.delete(k));
+    const rest = query.toString();
+    window.history.replaceState(window.history.state, '', window.location.pathname + (rest ? `?${rest}` : ''));
+  }
+  return result;
+}
+const addressBarSignIn = takeSessionFromAddressBar();
 
 function normalizeUser(user) {
   if (!user) return null;
@@ -53,7 +76,7 @@ async function detectDeviceGps() {
   return { lat: pos.coords.latitude, lng: pos.coords.longitude };
 }
 
-export function AppProvider({ children, services = customerServices, api = customerApi }) {
+export function AppProvider({ children, services = customerServices, api = defaultApi }) {
   const [user, setUserState] = useState(() => normalizeUser(loadStoredSession().user));
   const [authReady, setAuthReady] = useState(false);
   const [pendingPhone, setPendingPhone] = useState('');
@@ -83,6 +106,8 @@ export function AppProvider({ children, services = customerServices, api = custo
   const [selectedAddressId, setSelectedAddressId] = useState(null);
   const [paymentProviderConfigured, setPaymentProviderConfigured] = useState(false);
   const [notifications, setNotifications] = useState([]);
+  // How customers may sign in on SM-ERP (erp mode): Google appears once it is switched on in Supabase.
+  const [signInOptions, setSignInOptions] = useState({ google: false, email: true });
 
   const setUser = useCallback((nextUser) => {
     setUserState(normalizeUser(nextUser));
@@ -90,6 +115,20 @@ export function AppProvider({ children, services = customerServices, api = custo
 
   useEffect(() => {
     api.health?.().then((h) => setPaymentProviderConfigured(Boolean(h?.paymentProviderConfigured))).catch(() => undefined);
+  }, [api]);
+
+  useEffect(() => {
+    if (!api.signInOptions) return undefined;
+    let active = true;
+    api.signInOptions().then((opts) => {
+      // Google refuses sign-in inside the app's WebView: an older app without the browser hand-off shows email only.
+      if (active) setSignInOptions({ ...opts, google: !!opts.google && (!nativeShell() || shellCanOpenGoogle()) });
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [api]);
+
+  useEffect(() => {
+    if (api.isErp && addressBarSignIn?.error) notify('Sign-in failed', addressBarSignIn.error);
   }, [api]);
 
   const refreshCustomerData = useCallback(async () => {
@@ -128,8 +167,15 @@ export function AppProvider({ children, services = customerServices, api = custo
         saveStoredSession({ ...stored, user: res.user });
         return refreshCustomerData();
       })
-      .catch(() => {
+      .catch((err) => {
         if (!active) return;
+        // On SM-ERP a network error keeps the customer signed in (the session refreshes itself); only a rejected
+        // sign-in ends it. /v1 keeps its old rule: any failure signs out.
+        if (api.isErp && err?.status !== 401) {
+          void refreshCustomerData();
+          return;
+        }
+        api.forgetSession?.();
         clearStoredSession();
         setUserState(null);
       })
@@ -317,6 +363,27 @@ export function AppProvider({ children, services = customerServices, api = custo
     return api.recoverPassword({ phone, otp, newPassword });
   }, [api]);
 
+  // SM-ERP sign-in: a code sent by email, or Google.
+  const sendEmailCode = useCallback((email) => api.sendEmailCode(email), [api]);
+
+  const verifyEmailCode = useCallback(async ({ email, code }) => {
+    const res = await api.verifyEmailCode(email, code);
+    setUserState(normalizeUser(res.user));
+    await refreshCustomerData();
+    return res.user;
+  }, [api, refreshCustomerData]);
+
+  const signInWithGoogle = useCallback(() => {
+    const shell = nativeShell();
+    if (shell) {
+      // The Android shell opens Google in the browser and comes back to the app with the session.
+      if (!shellCanOpenGoogle()) throw new Error('Update the DawaDash app to sign in with Google, or use your email.');
+      shell.openGoogleSignIn(api.googleAuthorizeUrl());
+      return;
+    }
+    window.location.assign(api.googleSignInUrl(appHomeUrl()));
+  }, [api]);
+
   const updateProfile = useCallback(async ({ fullName, email }) => {
     const res = await api.updateMe({ fullName, email });
     const normalized = normalizeUser(res.user);
@@ -327,6 +394,9 @@ export function AppProvider({ children, services = customerServices, api = custo
   }, [api]);
 
   const logout = useCallback(async () => {
+    // This phone stops getting the customer's order pushes (needs the session, so before signing out).
+    const token = pushToken();
+    if (token && api.removeDevice) await api.removeDevice(token).catch(() => undefined);
     await api.logout();
     setUserState(null);
     setAddresses([]);
@@ -336,17 +406,22 @@ export function AppProvider({ children, services = customerServices, api = custo
 
   // Addresses CRUD
   const saveAddress = useCallback(async (payload, existingId = null) => {
+    let point = coords;
+    // On SM-ERP the store checks the delivery point is within its radius, so a new address needs GPS.
+    if (api.isErp && !existingId && payload.latitude == null && point?.lat == null) {
+      point = await requestGpsLocation();
+    }
     const res = existingId
       ? await api.updateAddress(existingId, payload)
       : await api.createAddress({
         ...payload,
-        latitude: payload.latitude ?? coords?.lat ?? null,
-        longitude: payload.longitude ?? coords?.lng ?? null,
+        latitude: payload.latitude ?? point?.lat ?? null,
+        longitude: payload.longitude ?? point?.lng ?? null,
       });
     await refreshCustomerData();
     if (res?.id) setSelectedAddressId(res.id);
     return res;
-  }, [api, coords, refreshCustomerData]);
+  }, [api, coords, requestGpsLocation, refreshCustomerData]);
 
   const removeAddress = useCallback(async (id) => {
     await api.deleteAddress(id);
@@ -497,6 +572,15 @@ export function AppProvider({ children, services = customerServices, api = custo
     return () => {};
   }, [services]);
 
+  // Push (Android shell only): register this phone once signed in; an order update refreshes the customer's data.
+  const userId = user?.id || null;
+  useEffect(() => {
+    if (!userId || !api.registerDevice) return undefined;
+    const stopToken = startPush(api.registerDevice);
+    const stopPush = onPush(() => { void refreshCustomerData(); });
+    return () => { stopToken(); stopPush(); };
+  }, [userId, api, refreshCustomerData]);
+
   const value = {
     authReady,
     user,
@@ -509,6 +593,11 @@ export function AppProvider({ children, services = customerServices, api = custo
     requestOtp,
     verifyOtpCode,
     recoverPassword,
+    sendEmailCode,
+    verifyEmailCode,
+    signInWithGoogle,
+    signInOptions,
+    isErp: !!api.isErp,
     updateProfile,
     logout,
     cart,

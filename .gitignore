@@ -42,6 +42,7 @@ yarn-error.*
 /ios
 # android/ is the hand-written WebView shell (not Expo-generated): track source, never the build or signing key
 /android/build/
+/android/.gradle/
 *.keystore
 
 # Web build output

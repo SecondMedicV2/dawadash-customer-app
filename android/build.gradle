@@ -1,0 +1,87 @@
+buildscript {
+    repositories { google(); mavenCentral() }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.13.0'
+        // Reads google-services.json (Firebase project dawadash-customer) into the app's resources.
+        classpath 'com.google.gms:google-services:4.4.4'
+    }
+}
+
+apply plugin: 'com.android.application'
+apply plugin: 'com.google.gms.google-services'
+
+android {
+    namespace 'com.dawadash.customer'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.dawadash.customer'
+        minSdk 26
+        targetSdk 35
+        versionCode 3
+        versionName '1.2.0'
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDirs = ['src']
+            res.srcDirs = ['res']
+            assets.srcDirs = ['assets']
+        }
+    }
+
+    signingConfigs {
+        release {
+            // The same release keystore as every earlier APK, so phones update in place. Passwords only from the
+            // environment (build-apk.ps1 checks they are set); never written in this repository.
+            storeFile file('dawadash-release.keystore')
+            storePassword System.getenv('DAWADASH_CUSTOMER_KEYSTORE_PASS')
+            keyAlias 'dawadash'
+            keyPassword System.getenv('DAWADASH_CUSTOMER_KEY_PASS')
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation 'com.google.firebase:firebase-messaging:25.0.1'
+}
+
+// Offline builds: Firebase asks for some older AndroidX libraries; use the newer, backward-compatible versions
+// already in this computer's Gradle cache, so build-apk.ps1 needs no downloads. (An online build works the same.)
+def pinned = [
+    'androidx.core:core'                     : '1.13.0',
+    'androidx.fragment:fragment'             : '1.8.9',
+    'androidx.lifecycle:lifecycle-livedata'  : '2.6.2',
+    'androidx.lifecycle:lifecycle-viewmodel' : '2.6.2',
+    'androidx.activity:activity'             : '1.7.0',
+    'androidx.profileinstaller:profileinstaller': '1.3.1',
+]
+configurations.configureEach {
+    resolutionStrategy {
+        dependencySubstitution {
+            substitute module('androidx.annotation:annotation') using module('androidx.annotation:annotation-jvm:1.8.1')
+        }
+        eachDependency { d ->
+            def v = pinned["${d.requested.group}:${d.requested.name}"]
+            if (v) d.useVersion(v)
+        }
+    }
+}

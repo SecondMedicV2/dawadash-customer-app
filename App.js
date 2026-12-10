@@ -91,7 +91,7 @@ function Root() {
       <Stack.Screen name="Refills" component={RefillsScreen} options={{ title: 'Past Prescriptions' }} />
       <Stack.Screen name="Profile" component={ProfileScreen} options={{ title: 'My Profile' }} />
       <Stack.Screen name="Login" component={LoginScreen} options={{ title: 'Log in' }} />
-      <Stack.Screen name="Otp" component={OtpScreen} options={{ title: 'Verify phone' }} />
+      <Stack.Screen name="Otp" component={OtpScreen} options={({ route }) => ({ title: route.params?.email ? 'Sign-in code' : 'Verify phone' })} />
     </Stack.Navigator>
   );
 }

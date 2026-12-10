@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -23,6 +24,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
+import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -37,7 +39,12 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.widget.Toast;
+import com.google.firebase.messaging.FirebaseMessaging;
+import org.json.JSONObject;
 import java.io.File;
+import java.math.BigInteger;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -55,6 +62,7 @@ public class MainActivity extends Activity {
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int REQ_CAMERA_PERMISSION = 1002;
     private static final int REQ_LOCATION_PERMISSION = 1003;
+    private static final int REQ_NOTIFICATION_PERMISSION = 1004;
     private static final int BG = 0xFFF8FAFC;
     private static final int PRIMARY = 0xFF0D9488;
     private static final int TEXT = 0xFF0F172A;
@@ -72,6 +80,8 @@ public class MainActivity extends Activity {
     private GeolocationPermissions.Callback pendingGeoCallback;
     private Uri cameraOutputUri;
     private File cameraOutputFile;
+    /** A tapped notification's data, kept until the web app asks for it (it may still be loading). */
+    private volatile JSONObject pendingPushOpen;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -99,11 +109,157 @@ public class MainActivity extends Activity {
         setContentView(root);
         applySystemBars(root);
         setupWebView();
+        webView.addJavascriptInterface(new NativeBridge(), "DawaDashNative");
+        startPush(getIntent());
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
-        } else {
+        } else if (!handleAuthReturn(getIntent())) {
             loadApp();
+        }
+    }
+
+    // ---------- Google sign-in ----------
+    // Google refuses sign-in inside a WebView, so the web app calls DawaDashNative.openGoogleSignIn(url) with
+    // Supabase's /auth/v1/authorize?provider=google page. It opens in a Custom Tab (or the browser) and returns to
+    // com.dawadash.customer://auth?n=<nonce>#access_token=…; the web app is then loaded with that #hash and keeps the
+    // session. The nonce means only a sign-in this app started is accepted (another app cannot push its own session).
+    // That redirect URL must be allowed in Supabase > Authentication > URL Configuration.
+    static final String AUTH_SCHEME = "com.dawadash.customer";
+    private static final String AUTH_PREFS = "dawadash_auth";
+    private static final String AUTH_NONCE = "google_nonce";
+
+    private void openGoogleSignIn(String authorizeUrl) {
+        Uri u = Uri.parse(authorizeUrl == null ? "" : authorizeUrl);
+        String host = u.getHost() == null ? "" : u.getHost();
+        if (!"https".equals(u.getScheme()) || !host.endsWith(".supabase.co") || !"/auth/v1/authorize".equals(u.getPath())
+                || !"google".equals(u.getQueryParameter("provider")) || u.getQueryParameter("redirect_to") != null) {
+            return; // only Supabase's Google sign-in page, with the return address added here
+        }
+        String nonce = new BigInteger(130, new SecureRandom()).toString(32);
+        getSharedPreferences(AUTH_PREFS, MODE_PRIVATE).edit().putString(AUTH_NONCE, nonce).apply();
+        Uri target = u.buildUpon().appendQueryParameter("redirect_to", AUTH_SCHEME + "://auth?n=" + nonce).build();
+        Intent intent = new Intent(Intent.ACTION_VIEW, target);
+        intent.addCategory(Intent.CATEGORY_BROWSABLE);
+        // A Custom Tab without the androidx.browser library: the session extra asks the browser for a tab.
+        Bundle extras = new Bundle();
+        extras.putBinder("android.support.customtabs.extra.SESSION", null);
+        intent.putExtras(extras);
+        intent.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", PRIMARY);
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "Install a web browser to sign in with Google, or sign in with your email.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** True (and the web app is loading) when the intent is the return from Google sign-in. */
+    private boolean handleAuthReturn(Intent intent) {
+        Uri data = intent == null ? null : intent.getData();
+        if (data == null || !AUTH_SCHEME.equals(data.getScheme()) || !"auth".equals(data.getHost())) return false;
+        SharedPreferences prefs = getSharedPreferences(AUTH_PREFS, MODE_PRIVATE);
+        String expected = prefs.getString(AUTH_NONCE, null);
+        prefs.edit().remove(AUTH_NONCE).apply();
+        String fragment = "";
+        if (expected != null && expected.equals(data.getQueryParameter("n"))) {
+            fragment = data.getEncodedFragment();
+            if (fragment == null || fragment.isEmpty()) {
+                String error = data.getQueryParameter("error_description");
+                if (error == null) error = data.getQueryParameter("error");
+                fragment = error == null ? "" : "error_description=" + Uri.encode(error);
+            }
+        }
+        mainFrameFailed = false;
+        // A fresh query makes the WebView load the page again (a #hash change alone would not); the web app
+        // removes it from the address bar together with the #hash.
+        webView.loadUrl(APP_URL + "?auth=" + System.currentTimeMillis() + (fragment.isEmpty() ? "" : "#" + fragment));
+        return true;
+    }
+
+    // ---------- Push notifications ----------
+    // The web app reads window.DawaDashNative.getPushToken() and getLaunchPush(), and listens for window events
+    // 'dawadash:push-token' (new token), 'dawadash:push' (a push while the app is open) and 'dawadash:push-open'
+    // (a notification was tapped). It registers the token with the API (POST /v2/devices) after sign-in.
+    // Only DawaDash's own https pages load in this WebView (shouldOverrideUrlLoading); a push token alone cannot
+    // send pushes (that needs SM-ERP's server credentials).
+
+    private void startPush(Intent launch) {
+        Push.ensureChannel(this);
+        pendingPushOpen = Push.dataFrom(launch);
+        Push.listener = new Push.Listener() {
+            @Override public void onToken(String token) { sendToWeb("dawadash:push-token", JSONObject.quote(token)); }
+            @Override public void onMessage(JSONObject data) { sendToWeb("dawadash:push", data.toString()); }
+        };
+        try {
+            FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
+                if (task.isSuccessful() && task.getResult() != null) {
+                    String token = task.getResult();
+                    if (!token.equals(Push.token(this))) {
+                        Push.saveToken(this, token);
+                        sendToWeb("dawadash:push-token", JSONObject.quote(token));
+                    }
+                }
+            });
+        } catch (Exception ignored) {
+            // No Google Play services on this phone: the app works, without notifications.
+        }
+    }
+
+    private void askNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATION_PERMISSION);
+        }
+    }
+
+    private void sendToWeb(String event, String detailJson) {
+        runOnUiThread(() -> {
+            if (webView == null) return;
+            webView.evaluateJavascript("window.dispatchEvent(new CustomEvent(" + JSONObject.quote(event) + ", {detail: " + detailJson + "}))", null);
+        });
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (handleAuthReturn(intent)) return;
+        JSONObject data = Push.dataFrom(intent);
+        if (data != null) {
+            pendingPushOpen = data;
+            sendToWeb("dawadash:push-open", data.toString());
+        }
+    }
+
+    /** Methods the web app can call (window.DawaDashNative). */
+    private class NativeBridge {
+        @JavascriptInterface
+        public String getPushToken() {
+            return Push.token(MainActivity.this);
+        }
+
+        /** The tapped notification that opened the app (JSON), once; "" when none. */
+        @JavascriptInterface
+        public String getLaunchPush() {
+            JSONObject d = pendingPushOpen;
+            pendingPushOpen = null;
+            return d == null ? "" : d.toString();
+        }
+
+        /** Asks for permission to show notifications (Android 13 and later); call it after sign-in. */
+        @JavascriptInterface
+        public void requestPushPermission() {
+            runOnUiThread(MainActivity.this::askNotificationPermission);
+        }
+
+        /** Opens Supabase's Google sign-in page outside the WebView (see openGoogleSignIn). */
+        @JavascriptInterface
+        public void openGoogleSignIn(String authorizeUrl) {
+            runOnUiThread(() -> MainActivity.this.openGoogleSignIn(authorizeUrl));
+        }
+
+        @JavascriptInterface
+        public boolean pushPermissionGranted() {
+            return Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
         }
     }
 
@@ -512,6 +668,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        Push.listener = null;
         if (webView != null) webView.destroy();
         super.onDestroy();
     }

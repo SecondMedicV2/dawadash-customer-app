@@ -1,8 +1,8 @@
 package com.dawadash.customer;
 
-/** Keep in sync with android:versionName in AndroidManifest.xml. */
+/** Keep in sync with versionName in build.gradle. */
 final class BuildInfo {
-    static final String VERSION_NAME = "1.1.0";
+    static final String VERSION_NAME = "1.2.0";
 
     private BuildInfo() {}
 }
