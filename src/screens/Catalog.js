@@ -8,6 +8,10 @@ import { useApp } from '../store';
 import { FILTERS, LOCALITIES } from '../data';
 import { inrPaise } from '../apiClient';
 import { ANDROID_APP_DOWNLOAD_PATH, isWebOutsideAndroidApp } from '../appShell';
+import { isErpBackend } from '../erpApi';
+
+// SM-ERP (/v2) lists stores within 5 km; the older /v1 API used 3 km.
+const STORE_RADIUS_KM = isErpBackend ? 5 : 3;
 
 const initials = (name = '') => name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase() || 'ME';
 
@@ -253,9 +257,9 @@ export function CatalogScreen({ navigation }) {
               </Card>
             ) : !retailersLoading && retailers.length === 0 ? (
               <Card style={{ marginBottom: 14 }}>
-                <Text style={{ fontSize: 14, fontWeight: '700' }}>No verified pharmacy within 3 km</Text>
+                <Text style={{ fontSize: 14, fontWeight: '700' }}>No verified pharmacy within {STORE_RADIUS_KM} km</Text>
                 <Text style={{ fontSize: 12, color: C.text2, marginTop: 4 }}>
-                  No verified pharmacy with active uploaded stock is within 3 km of this location. Select another locality or check back shortly.
+                  No verified pharmacy with active uploaded stock is within {STORE_RADIUS_KM} km of this location. Select another locality or check back shortly.
                 </Text>
               </Card>
             ) : (

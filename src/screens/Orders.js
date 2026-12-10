@@ -56,6 +56,14 @@ function Milestone({ state, icon, title, sub, last }) {
   );
 }
 
+// "Ravi · Bike (UP32 AB 1234)", leaving out whatever the rider has not filled in.
+export function riderLine(rider) {
+  const type = String(rider?.vehicleType || '').trim();
+  const number = String(rider?.vehicleNumber || '').trim();
+  const vehicle = type && number ? `${type} (${number})` : type || number;
+  return [String(rider?.fullName || '').trim() || 'Your rider', vehicle].filter(Boolean).join(' · ');
+}
+
 function LiveTrackingPanel({ order, fetchOrderTracking }) {
   const [tracking, setTracking] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -105,9 +113,7 @@ function LiveTrackingPanel({ order, fetchOrderTracking }) {
         right={<Btn small variant="soft" title={loading ? 'Refreshing…' : 'Refresh GPS'} icon="crosshairs-gps" onPress={loadTracking} />}
       />
       {tracking?.rider ? (
-        <Text style={{ fontSize: 13, fontWeight: '700', marginBottom: 4 }}>
-          {tracking.rider.fullName} · {tracking.rider.vehicleType} ({tracking.rider.vehicleNumber})
-        </Text>
+        <Text style={{ fontSize: 13, fontWeight: '700', marginBottom: 4 }}>{riderLine(tracking.rider)}</Text>
       ) : null}
       {error ? <Text style={{ fontSize: 12, color: C.errText, marginBottom: 6 }}>{error}</Text> : null}
       {loc ? (
@@ -137,7 +143,7 @@ function LiveTrackingPanel({ order, fetchOrderTracking }) {
             </View>
           ) : null}
           {osmUrl ? (
-            <Btn small variant="outline" title="Open Live Pin on Map" icon="open-in-new" onPress={() => Linking.openURL(osmUrl).catch(() => notify('Live coordinates', `${loc.latitude}, ${loc.longitude}`))} />
+            <Btn small variant="secondary" title="Open Live Pin on Map" icon="open-in-new" onPress={() => Linking.openURL(osmUrl).catch(() => notify('Live coordinates', `${loc.latitude}, ${loc.longitude}`))} />
           ) : null}
         </View>
       ) : (
@@ -182,7 +188,10 @@ function OrderCard({ order, onCancel, onRetryPayment, fetchOrderTracking, onSubm
   const payLabel = String(order.paymentStatus || 'PENDING').replaceAll('_', ' ');
   const busy = busyOrderId === order.id;
   const canRetry = order.paymentMode === 'online_prepaid' && ['PAYMENT_FAILED', 'PAYMENT_PENDING'].includes(order.status);
-  const canCancel = ['PAYMENT_PENDING', 'PAYMENT_FAILED', 'ORDER_PLACED', 'ACCEPTED'].includes(order.status);
+  // SM-ERP orders say themselves whether they can still be cancelled.
+  const canCancel = typeof order.canCancel === 'boolean'
+    ? order.canCancel
+    : ['PAYMENT_PENDING', 'PAYMENT_FAILED', 'ORDER_PLACED', 'ACCEPTED'].includes(order.status);
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const [issueOpen, setIssueOpen] = useState(false);
@@ -215,6 +224,11 @@ function OrderCard({ order, onCancel, onRetryPayment, fetchOrderTracking, onSubm
             Placed {timeAgo(order.createdAt)} · {order.retailer?.pharmacyName || 'Verified pharmacy'} · {order.paymentMode === 'cash_on_delivery' ? 'COD' : 'Prepaid'}
           </Text>
         </View>
+        {order.acceptBy ? (
+          <Text style={{ fontSize: 12, color: C.text2, marginTop: 4 }}>
+            The store has until {new Date(order.acceptBy).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} to accept this order.
+          </Text>
+        ) : null}
         {stage > 0 && order.deliveryOtp && (
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, padding: 8, borderRadius: 10, backgroundColor: C.highlight }}>
             <Text style={{ fontSize: 12, color: C.text2, fontWeight: '600' }}>Share OTP at delivery handover</Text>

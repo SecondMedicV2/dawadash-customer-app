@@ -1,0 +1,10 @@
+// Gradle build for the DawaDash Customer Android shell. The shell keeps its own layout
+// (AndroidManifest.xml, src/, res/ beside this file); build-apk.ps1 runs this offline.
+pluginManagement {
+    repositories { google(); mavenCentral(); gradlePluginPortal() }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories { google(); mavenCentral() }
+}
+rootProject.name = 'dawadash-customer'
