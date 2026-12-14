@@ -131,10 +131,10 @@ const dawaDash = Object.freeze({
     disclaimers: Object.freeze({
       demoSignIn: 'DawaDash: Verified medicines and rapid delivery across Lucknow.',
       demoMode: 'Customer App',
-      demoSignInAction: 'Continue with mobile number',
-      demoOtpTitle: 'Verify phone number',
+      demoSignInAction: 'Send sign-in code',
+      demoOtpTitle: 'Check your email',
       demoOtpAction: 'Verify & continue',
-      demoOtpNotice: 'Enter your 6-digit OTP code to continue.',
+      demoOtpNotice: 'Enter the code we sent to',
       prescriptionCatalog: 'Prescription required medicines will be verified by a registered pharmacist.',
       catalog: 'DawaDash Pharmacy Catalog. Licensed partner stock.',
       catalogBadge: 'Genuine medicines',
