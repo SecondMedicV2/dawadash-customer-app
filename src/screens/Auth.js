@@ -11,9 +11,15 @@ const Trust = ({ icon, text, tint }) => (
   </View>
 );
 
-// Sign-in is with Google only. A first Google sign-in asks once for the mobile number (needed for delivery).
+// Sign-in: Google, or email and password. A first Google sign-in asks once for the mobile number (needed for delivery).
 export function LoginScreen({ navigation, route }) {
-  const { user, signInWithGoogle, completeGoogleSignup, cancelGoogleSignup, pendingGoogleSignup, googleError } = useApp();
+  const {
+    user, signInWithGoogle, completeGoogleSignup, cancelGoogleSignup, pendingGoogleSignup, googleError,
+    loginWithPassword, registerAccount,
+  } = useApp();
+  const [emailMode, setEmailMode] = useState('signin'); // 'signin' | 'register'
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [phone, setPhone] = useState('');
   const [fullName, setFullName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -36,6 +42,27 @@ export function LoginScreen({ navigation, route }) {
       signInWithGoogle();
     } catch (err) {
       setErrorMsg(err?.message || 'Google sign-in is not available.');
+    }
+  };
+
+  const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const canSubmitEmail = !busy && validEmail && password.length >= 6
+    && (emailMode === 'signin' || (fullName.trim().length >= 2 && validPhone));
+
+  const submitEmail = async () => {
+    setErrorMsg('');
+    setBusy(true);
+    try {
+      if (emailMode === 'register') {
+        await registerAccount({ phone: cleanPhone, fullName: fullName.trim(), email: email.trim().toLowerCase(), password });
+      } else {
+        await loginWithPassword({ identifier: email.trim().toLowerCase(), password });
+      }
+      navigation.popTo('Main');
+    } catch (err) {
+      setErrorMsg(err?.message || (emailMode === 'register' ? 'Registration failed.' : 'Sign-in failed.'));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -117,8 +144,54 @@ export function LoginScreen({ navigation, route }) {
           <>
             <Text style={{ fontSize: 18, fontWeight: '800', marginBottom: 4 }}>Log in or sign up</Text>
             <Text style={{ fontSize: 13, color: C.text2, marginBottom: 16 }}>
-              Use your Google account. New here? Your {BRAND.brand.name} account is created the first time you sign in.
+              New here? With Google, your {BRAND.brand.name} account is created the first time you sign in.
             </Text>
+
+            <Btn title="Continue with Google" icon="google" onPress={startGoogle} style={{ height: 52 }} />
+
+            <Text style={{ textAlign: 'center', fontSize: 12, color: C.muted, marginVertical: 14 }}>or with your email</Text>
+
+            <View style={s.seg}>
+              {[
+                ['signin', 'Sign in'],
+                ['register', 'Create account'],
+              ].map(([k, l]) => (
+                <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: emailMode === k }}
+                  onPress={() => { setEmailMode(k); setErrorMsg(''); }} style={[s.segI, emailMode === k && s.segOn]}>
+                  <Text style={{ fontWeight: '700', fontSize: 13, color: emailMode === k ? C.text : C.muted }}>{l}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            {emailMode === 'register' && (
+              <>
+                <Text style={s.lbl}>FULL NAME</Text>
+                <View style={s.input}>
+                  <TextInput value={fullName} onChangeText={setFullName} placeholder="Enter your full name"
+                    style={{ flex: 1, fontSize: 15, outlineStyle: 'none' }} placeholderTextColor={C.muted} />
+                </View>
+                <Text style={s.lbl}>10-DIGIT MOBILE NUMBER</Text>
+                <View style={s.input}>
+                  <Text style={{ fontWeight: '600', fontSize: 15 }}>+91</Text>
+                  <View style={s.divider} />
+                  <TextInput value={phone} onChangeText={(t) => setPhone(t.replace(/\D/g, '').slice(0, 10))}
+                    placeholder="10-digit mobile number" keyboardType="number-pad"
+                    style={{ flex: 1, fontSize: 15, outlineStyle: 'none' }} placeholderTextColor={C.muted} />
+                </View>
+              </>
+            )}
+
+            <Text style={s.lbl}>EMAIL</Text>
+            <View style={s.input}>
+              <TextInput value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address"
+                autoCapitalize="none" style={{ flex: 1, fontSize: 15, outlineStyle: 'none' }} placeholderTextColor={C.muted} />
+            </View>
+
+            <Text style={s.lbl}>PASSWORD (MIN 6 CHARS)</Text>
+            <View style={s.input}>
+              <TextInput value={password} onChangeText={setPassword} placeholder="Enter password" secureTextEntry
+                autoCapitalize="none" style={{ flex: 1, fontSize: 15, outlineStyle: 'none' }} placeholderTextColor={C.muted} />
+            </View>
 
             {shownError ? (
               <View style={s.errBox}>
@@ -127,7 +200,14 @@ export function LoginScreen({ navigation, route }) {
               </View>
             ) : null}
 
-            <Btn title="Continue with Google" icon="google" onPress={startGoogle} style={{ height: 52 }} />
+            <Btn
+              title={busy ? 'Please wait…' : emailMode === 'register' ? 'Create customer account' : 'Sign in'}
+              icon="arrow-right"
+              variant="secondary"
+              disabled={!canSubmitEmail}
+              onPress={submitEmail}
+              style={{ height: 52 }}
+            />
           </>
         )}
       </View>
