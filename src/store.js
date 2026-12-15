@@ -80,7 +80,6 @@ async function detectDeviceGps() {
 export function AppProvider({ children, services = customerServices, api = defaultApi }) {
   const [user, setUserState] = useState(() => normalizeUser(loadStoredSession().user));
   const [authReady, setAuthReady] = useState(false);
-  const [pendingPhone, setPendingPhone] = useState('');
   const [cart, setCart] = useState({});
   const [cartRetailerId, setCartRetailerId] = useState(null);
   const [prescription, setPrescription] = useState(null);
@@ -357,22 +356,7 @@ export function AppProvider({ children, services = customerServices, api = defau
     return res.user;
   }, [api, refreshCustomerData]);
 
-  const requestOtp = useCallback(async ({ phone, purpose = 'login' }) => {
-    return api.requestOtp({ phone, purpose });
-  }, [api]);
-
-  const verifyOtpCode = useCallback(async ({ phone, otp, purpose = 'login', fullName }) => {
-    const res = await api.verifyOtp({ phone, otp, purpose, fullName });
-    setUserState(normalizeUser(res.user));
-    await refreshCustomerData();
-    return res.user;
-  }, [api, refreshCustomerData]);
-
-  const recoverPassword = useCallback(async ({ phone, otp, newPassword }) => {
-    return api.recoverPassword({ phone, otp, newPassword });
-  }, [api]);
-
-  // SM-ERP sign-in: a code sent by email, or Google.
+  // Sign-in by a code sent by email (both APIs), or Google (SM-ERP). There is no mobile-number login.
   const sendEmailCode = useCallback((email) => api.sendEmailCode(email), [api]);
 
   const verifyEmailCode = useCallback(async ({ email, code }) => {
@@ -594,14 +578,9 @@ export function AppProvider({ children, services = customerServices, api = defau
     authReady,
     user,
     setUser,
-    pendingPhone,
-    setPendingPhone,
     loginWithFirebase,
     loginWithPassword,
     registerAccount,
-    requestOtp,
-    verifyOtpCode,
-    recoverPassword,
     sendEmailCode,
     verifyEmailCode,
     signInWithGoogle,

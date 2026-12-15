@@ -1,6 +1,6 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { View, Pressable, ScrollView, StyleSheet } from 'react-native';
-import { Badge, BrandMark, Btn, Icon, notify, Text, TextInput } from '../ui';
+import { Badge, BrandMark, Btn, Icon, Text, TextInput } from '../ui';
 import { useApp } from '../store';
 import { BRAND, C, shadow2 } from '../theme';
 
@@ -105,11 +105,11 @@ function ErpLoginScreen({ navigation, route }) {
   );
 }
 
-// Checks the code from the sign-in email (6 to 8 digits, as set in Supabase).
+// Checks the code from the sign-in email (6 to 8 digits, as set in Supabase; 6 on the /v1 API).
 function EmailCodeScreen({ navigation, route }) {
   const { verifyEmailCode, sendEmailCode } = useApp();
-  const email = route.params.email;
-  const [code, setCode] = useState('');
+  const { email, stagingOtp = null } = route.params;
+  const [code, setCode] = useState(stagingOtp || '');
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [resent, setResent] = useState(false);
@@ -141,11 +141,20 @@ function EmailCodeScreen({ navigation, route }) {
     <ScrollView style={{ flex: 1, backgroundColor: C.highlight }} contentContainerStyle={{ padding: 16, paddingTop: 20 }} keyboardShouldPersistTaps="handled">
       <View style={{ alignItems: 'center', marginBottom: 18 }}>
         <View style={s.otpIc}><Icon name="email-lock-outline" size={30} color={C.primaryDark} /></View>
-        <Text style={{ fontSize: 22, fontWeight: '800', marginTop: 12, textAlign: 'center' }}>Check your email</Text>
+        <Text style={{ fontSize: 22, fontWeight: '800', marginTop: 12, textAlign: 'center' }}>{BRAND.brand.disclaimers.demoOtpTitle}</Text>
         <Text style={{ fontSize: 13, color: C.text2, textAlign: 'center', marginTop: 6 }}>
-          Enter the code we sent to {email}
+          {BRAND.brand.disclaimers.demoOtpNotice} {email}
         </Text>
       </View>
+
+      {stagingOtp ? (
+        <View style={s.stagingBanner}>
+          <Badge text="VERIFICATION CODE" tone="warn" />
+          <Text style={{ fontSize: 12, color: C.text2, marginTop: 6 }}>
+            Email sender not connected yet. Enter code: <Text style={{ fontWeight: '800', color: C.text }}>{stagingOtp}</Text>
+          </Text>
+        </View>
+      ) : null}
 
       <View style={[s.card, { backgroundColor: C.input, borderColor: C.input }]}>
         <Text style={s.lbl}>SIGN-IN CODE</Text>
@@ -163,7 +172,7 @@ function EmailCodeScreen({ navigation, route }) {
           </View>
         ) : null}
 
-        <Btn title={busy ? 'Verifying…' : 'Sign in'} icon="arrow-right" disabled={busy || code.length < 6} onPress={verify} style={{ height: 52 }} />
+        <Btn title={busy ? 'Verifying…' : BRAND.brand.disclaimers.demoOtpAction} icon="arrow-right" disabled={busy || code.length < 6} onPress={verify} style={{ height: 52 }} />
         <Pressable accessibilityRole="button" onPress={resend} style={{ alignItems: 'center', marginTop: 14 }}>
           <Text style={{ fontSize: 12, fontWeight: '700', color: C.primaryDark }}>{resent ? 'New code sent' : 'Send a new code'}</Text>
         </Pressable>
@@ -179,90 +188,68 @@ function EmailCodeScreen({ navigation, route }) {
 
 export function LoginScreen(props) {
   const { isErp } = useApp();
-  return isErp ? <ErpLoginScreen {...props} /> : <PhoneLoginScreen {...props} />;
+  return isErp ? <ErpLoginScreen {...props} /> : <EmailPasswordLoginScreen {...props} />;
 }
 
-function PhoneLoginScreen({ navigation, route }) {
-  const { setPendingPhone, loginWithPassword, registerAccount, requestOtp } = useApp();
-  const [flow, setFlow] = useState('login'); // 'login' | 'otp' | 'register' | 'recovery'
-  const [identifier, setIdentifier] = useState('');
+// /v1 API sign-in: email and password, or a code sent by email. There is no mobile-number login;
+// the API still keeps a mobile number on the account as a delivery contact, so registration asks for one.
+function EmailPasswordLoginScreen({ navigation, route }) {
+  const { loginWithPassword, registerAccount, sendEmailCode } = useApp();
+  const [flow, setFlow] = useState('login'); // 'login' | 'code' | 'register'
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
+  const [contactPhone, setContactPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const reason = route?.params?.reason;
 
-  const cleanPhone = identifier.replace(/\D/g, '').slice(-10);
-  const validPhone = /^[6-9]\d{9}$/.test(cleanPhone);
-  const validIdentifier = validPhone || /^\S+@\S+\.\S+$/.test(identifier.trim());
+  const cleanEmail = email.trim().toLowerCase();
+  const validEmail = EMAIL_RE.test(cleanEmail);
+  const validContactPhone = /^[6-9]\d{9}$/.test(contactPhone);
 
-  const submitPasswordLogin = async () => {
+  const run = async (action, fallback) => {
     setErrorMsg('');
     setBusy(true);
     try {
-      await loginWithPassword({ identifier: identifier.trim(), password });
-      navigation.popTo('Main');
+      await action();
     } catch (err) {
-      setErrorMsg(err?.message || 'Sign-in failed.');
+      setErrorMsg(err?.message || fallback);
     } finally {
       setBusy(false);
     }
   };
 
-  const submitRegister = async () => {
-    setErrorMsg('');
-    setBusy(true);
-    try {
-      await registerAccount({
-        phone: cleanPhone,
-        fullName: fullName.trim(),
-        email: email.trim() || undefined,
-        password,
-      });
-      navigation.popTo('Main');
-    } catch (err) {
-      setErrorMsg(err?.message || 'Registration failed.');
-    } finally {
-      setBusy(false);
-    }
-  };
+  const submitPasswordLogin = () => run(async () => {
+    await loginWithPassword({ identifier: cleanEmail, password });
+    navigation.popTo('Main');
+  }, 'Sign-in failed.');
 
-  const submitOtpRequest = async (purpose) => {
-    setErrorMsg('');
-    setBusy(true);
-    try {
-      const res = await requestOtp({ phone: cleanPhone, purpose });
-      if (purpose === 'recovery' && res?.isRegistered === false) {
-        setErrorMsg('No registered account was found for that mobile number.');
-        return;
-      }
-      setPendingPhone(`+91 ${cleanPhone}`);
-      navigation.navigate('Otp', {
-        phone: cleanPhone,
-        purpose,
-        stagingOtp: res.stagingOtp || null,
-        providerConfigured: Boolean(res.providerConfigured),
-      });
-    } catch (err) {
-      setErrorMsg(err?.message || 'Could not request verification code.');
-    } finally {
-      setBusy(false);
+  const submitRegister = () => run(async () => {
+    await registerAccount({ phone: contactPhone, fullName: fullName.trim(), email: cleanEmail, password });
+    navigation.popTo('Main');
+  }, 'Registration failed.');
+
+  const submitCodeRequest = () => run(async () => {
+    const res = await sendEmailCode(cleanEmail);
+    if (res?.isRegistered === false) {
+      setErrorMsg('No account uses this email. Register first.');
+      return;
     }
-  };
+    navigation.navigate('Otp', { email: cleanEmail, stagingOtp: res?.stagingOtp || null });
+  }, 'Could not send the code. Try again.');
 
   const canSubmit = (() => {
-    if (busy) return false;
-    if (flow === 'login') return validIdentifier && password.length >= 6;
-    if (flow === 'register') return fullName.trim().length >= 2 && validPhone && password.length >= 6;
-    return validPhone;
+    if (busy || !validEmail) return false;
+    if (flow === 'login') return password.length >= 6;
+    if (flow === 'register') return fullName.trim().length >= 2 && validContactPhone && password.length >= 6;
+    return true;
   })();
 
   const handlePrimaryAction = () => {
     if (flow === 'login') return void submitPasswordLogin();
     if (flow === 'register') return void submitRegister();
-    if (flow === 'otp') return void submitOtpRequest('login');
-    return void submitOtpRequest('recovery');
+    return void submitCodeRequest();
   };
 
   return (
@@ -284,7 +271,7 @@ function PhoneLoginScreen({ navigation, route }) {
         <View style={s.seg}>
           {[
             ['login', 'Password'],
-            ['otp', 'OTP'],
+            ['code', 'Email code'],
             ['register', 'Register'],
           ].map(([k, l]) => (
             <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: flow === k }}
@@ -304,31 +291,21 @@ function PhoneLoginScreen({ navigation, route }) {
           </>
         )}
 
-        <Text style={s.lbl}>{flow === 'login' ? 'PHONE OR EMAIL' : '10-DIGIT MOBILE NUMBER'}</Text>
+        <Text style={s.lbl}>EMAIL</Text>
         <View style={s.input}>
-          {flow !== 'login' && (
-            <>
-              <Text style={{ fontWeight: '600', fontSize: 15 }}>+91</Text>
-              <View style={s.divider} />
-            </>
-          )}
-          <TextInput
-            value={identifier}
-            onChangeText={(t) => setIdentifier(flow === 'login' ? t : t.replace(/\D/g, '').slice(0, 10))}
-            placeholder={flow === 'login' ? 'Phone number or email@example.com' : '10-digit mobile number'}
-            keyboardType={flow === 'login' ? 'default' : 'number-pad'}
-            autoCapitalize="none"
-            style={{ flex: 1, fontSize: 15, outlineStyle: 'none' }}
-            placeholderTextColor={C.muted}
-          />
+          <TextInput value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address"
+            autoCapitalize="none" autoComplete="email" style={{ flex: 1, fontSize: 15, outlineStyle: 'none' }} placeholderTextColor={C.muted} />
         </View>
 
         {flow === 'register' && (
           <>
-            <Text style={s.lbl}>EMAIL (OPTIONAL)</Text>
+            <Text style={s.lbl}>MOBILE NUMBER (FOR DELIVERY CONTACT)</Text>
             <View style={s.input}>
-              <TextInput value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address"
-                autoCapitalize="none" style={{ flex: 1, fontSize: 15, outlineStyle: 'none' }} placeholderTextColor={C.muted} />
+              <Text style={{ fontWeight: '600', fontSize: 15 }}>+91</Text>
+              <View style={s.divider} />
+              <TextInput value={contactPhone} onChangeText={(t) => setContactPhone(t.replace(/\D/g, '').slice(0, 10))}
+                placeholder="10-digit mobile number" keyboardType="number-pad"
+                style={{ flex: 1, fontSize: 15, outlineStyle: 'none' }} placeholderTextColor={C.muted} />
             </View>
           </>
         )}
@@ -355,8 +332,7 @@ function PhoneLoginScreen({ navigation, route }) {
             busy ? 'Please wait…'
               : flow === 'login' ? 'Sign in'
                 : flow === 'register' ? 'Create customer account'
-                  : flow === 'recovery' ? 'Send reset OTP'
-                    : BRAND.brand.disclaimers.demoSignInAction
+                  : BRAND.brand.disclaimers.demoSignInAction
           }
           icon="arrow-right"
           disabled={!canSubmit}
@@ -364,13 +340,11 @@ function PhoneLoginScreen({ navigation, route }) {
           style={{ height: 52 }}
         />
 
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 14 }}>
-          <Pressable onPress={() => { setFlow(flow === 'recovery' ? 'login' : 'recovery'); setErrorMsg(''); }}>
-            <Text style={{ fontSize: 12, fontWeight: '700', color: C.primaryDark }}>
-              {flow === 'recovery' ? 'Back to password login' : 'Forgot password?'}
-            </Text>
+        {flow === 'login' && (
+          <Pressable onPress={() => { setFlow('code'); setErrorMsg(''); }} style={{ marginTop: 14 }}>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: C.primaryDark }}>Forgot password? Sign in with an email code</Text>
           </Pressable>
-        </View>
+        )}
       </View>
 
       <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
@@ -387,99 +361,7 @@ function PhoneLoginScreen({ navigation, route }) {
 }
 
 export function OtpScreen(props) {
-  return props.route?.params?.email ? <EmailCodeScreen {...props} /> : <PhoneOtpScreen {...props} />;
-}
-
-function PhoneOtpScreen({ navigation, route }) {
-  const { pendingPhone, verifyOtpCode, recoverPassword } = useApp();
-  const { phone = '', purpose = 'login', stagingOtp = null, providerConfigured = false } = route?.params || {};
-  const [code, setCode] = useState(stagingOtp || '');
-  const [newPassword, setNewPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const ref = useRef();
-
-  const isRecovery = purpose === 'recovery';
-
-  const verify = async () => {
-    setBusy(true);
-    try {
-      const targetPhone = phone || pendingPhone;
-      if (isRecovery) {
-        if (newPassword.length < 6) {
-          notify('Invalid password', 'New password must be at least 6 characters.');
-          return;
-        }
-        await recoverPassword({ phone: targetPhone, otp: code, newPassword });
-        notify('Password updated', 'Sign in using your new password.');
-        navigation.goBack();
-        return;
-      }
-      await verifyOtpCode({ phone: targetPhone, otp: code, purpose });
-      navigation.popTo('Main');
-    } catch (err) {
-      notify('Verification failed', err?.message || 'Invalid or expired OTP.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <ScrollView style={{ flex: 1, backgroundColor: C.highlight }} contentContainerStyle={{ padding: 16, paddingTop: 20 }} keyboardShouldPersistTaps="handled">
-      <View style={{ alignItems: 'center', marginBottom: 18 }}>
-        <View style={s.otpIc}><Icon name="message-lock-outline" size={30} color={C.primaryDark} /></View>
-        <Text style={{ fontSize: 22, fontWeight: '800', marginTop: 12, textAlign: 'center' }}>
-          {isRecovery ? 'Reset your password' : BRAND.brand.disclaimers.demoOtpTitle}
-        </Text>
-        <Text style={{ fontSize: 13, color: C.text2, textAlign: 'center', marginTop: 6 }}>
-          {BRAND.brand.disclaimers.demoOtpNotice} · {pendingPhone || `+91 ${phone}`}
-        </Text>
-      </View>
-
-      {!providerConfigured && stagingOtp ? (
-        <View style={s.stagingBanner}>
-          <Badge text="VERIFICATION CODE" tone="warn" />
-          <Text style={{ fontSize: 12, color: C.text2, marginTop: 6 }}>
-            SMS gateway pending activation. Enter code: <Text style={{ fontWeight: '800', color: C.text }}>{stagingOtp}</Text>
-          </Text>
-        </View>
-      ) : null}
-
-      <View style={[s.card, { backgroundColor: C.input, borderColor: C.input }]}>
-        <Pressable onPress={() => ref.current?.focus()} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 6 }}>
-          {[0, 1, 2, 3, 4, 5].map((i) => (
-            <View key={i} style={[s.cell, i === code.length && { borderColor: C.primary, borderWidth: 2 }]}>
-              <Text style={{ fontSize: 22, fontWeight: '700' }}>{code[i] || ''}</Text>
-            </View>
-          ))}
-        </Pressable>
-        <TextInput ref={ref} value={code} onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" autoFocus
-          style={{ position: 'absolute', opacity: 0, height: 1, width: 1 }} />
-
-        {isRecovery && (
-          <View style={{ marginTop: 16 }}>
-            <Text style={s.lbl}>NEW PASSWORD (MIN 6 CHARS)</Text>
-            <View style={[s.input, { backgroundColor: C.white, marginBottom: 0 }]}>
-              <TextInput value={newPassword} onChangeText={setNewPassword} placeholder="Enter new password" secureTextEntry
-                style={{ flex: 1, fontSize: 15, outlineStyle: 'none' }} placeholderTextColor={C.muted} />
-            </View>
-          </View>
-        )}
-
-        <Btn
-          title={busy ? 'Verifying…' : isRecovery ? 'Reset password' : BRAND.brand.disclaimers.demoOtpAction}
-          icon="arrow-right"
-          disabled={busy || code.length < 6 || (isRecovery && newPassword.length < 6)}
-          onPress={verify}
-          style={{ marginTop: 18, height: 52 }}
-        />
-      </View>
-
-      <Pressable accessibilityRole="button" onPress={() => navigation.goBack()} style={s.change}>
-        <Icon name="pencil-outline" size={16} color={C.primaryDark} />
-        <Text style={{ color: C.primaryDark, fontWeight: '600' }}>Change phone number / mode</Text>
-      </Pressable>
-    </ScrollView>
-  );
+  return <EmailCodeScreen {...props} />;
 }
 
 const s = StyleSheet.create({
@@ -497,7 +379,6 @@ const s = StyleSheet.create({
   trust: { flex: 1, backgroundColor: C.trust, borderRadius: 18, paddingVertical: 14, paddingHorizontal: 8, alignItems: 'center', gap: 8 },
   trustIc: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   otpIc: { width: 60, height: 60, borderRadius: 18, backgroundColor: C.softMint, alignItems: 'center', justifyContent: 'center' },
-  cell: { flex: 1, maxWidth: 52, height: 56, borderRadius: 12, backgroundColor: C.white, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.border },
   orRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 16 },
   orLine: { flex: 1, height: 1, backgroundColor: C.border },
   change: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 20, paddingVertical: 10 },

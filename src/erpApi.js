@@ -197,9 +197,6 @@ export const erpCustomerApi = {
   login: unavailable('Sign in with Google or with a code sent to your email.'),
   register: unavailable('Sign in with Google or with a code sent to your email.'),
   loginWithFirebase: unavailable('Sign in with Google or with a code sent to your email.'),
-  requestOtp: unavailable('Sign in with Google or with a code sent to your email.'),
-  verifyOtp: unavailable('Sign in with Google or with a code sent to your email.'),
-  recoverPassword: unavailable('Sign in with a code sent to your email; no password is needed.'),
 
   // Push
   registerDevice: (token) => erpRequest('/v2/devices', { method: 'POST', body: { token, app: 'customer', platform: 'android' } }), // only the Android shell has push

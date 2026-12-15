@@ -150,19 +150,22 @@ export const customerApi = {
     saveStoredSession({ token: data.token, expiresAt: data.expiresAt, user: data.user });
     return data;
   },
-  requestOtp: ({ phone, purpose = 'login' }) =>
-    apiRequest('/v1/auth/otp/request', { method: 'POST', body: { phone, purpose }, token: null }),
-  verifyOtp: async ({ phone, otp, purpose = 'login', fullName }) => {
+  // Sign-in codes go to email only; there is no mobile-number login.
+  sendEmailCode: (email) =>
+    apiRequest('/v1/auth/otp/request', {
+      method: 'POST',
+      body: { email: String(email || '').trim().toLowerCase(), purpose: 'login' },
+      token: null,
+    }),
+  verifyEmailCode: async (email, code) => {
     const data = await apiRequest('/v1/auth/otp/verify', {
       method: 'POST',
-      body: { phone, otp, purpose, fullName, expectedRole: 'CUSTOMER' },
+      body: { email: String(email || '').trim().toLowerCase(), otp: String(code || '').trim(), purpose: 'login', expectedRole: 'CUSTOMER' },
       token: null,
     });
     saveStoredSession({ token: data.token, expiresAt: data.expiresAt, user: data.user });
     return data;
   },
-  recoverPassword: ({ phone, otp, newPassword }) =>
-    apiRequest('/v1/auth/recover', { method: 'POST', body: { phone, otp, newPassword }, token: null }),
   me: () => apiRequest('/v1/auth/me'),
   updateMe: (payload) => apiRequest('/v1/auth/me', { method: 'PATCH', body: payload }),
   logout: async () => {
