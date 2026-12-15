@@ -33,7 +33,7 @@ function Row({ icon, title, sub, onPress, right }) {
 }
 
 export function ProfileScreen({ navigation }) {
-  const { user, orders, labBookings, locality, coords, requestGpsLocation, addresses, updateProfile, saveAddress, removeAddress, logout } = useApp();
+  const { user, orders, labBookings, locality, coords, placeName, requestGpsLocation, addresses, updateProfile, saveAddress, removeAddress, logout } = useApp();
   const [editing, setEditing] = useState(false);
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [email, setEmail] = useState(user?.email || '');
@@ -126,7 +126,7 @@ export function ProfileScreen({ navigation }) {
           <Icon name="map-marker-outline" size={18} color={C.primaryDark} />
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 10, fontWeight: '700', color: C.muted, letterSpacing: 0.6 }}>DISCOVERY AREA</Text>
-            <Text style={{ fontSize: 14, fontWeight: '600' }}>{locality}, Lucknow</Text>
+            <Text style={{ fontSize: 14, fontWeight: '600' }}>{coords && placeName ? placeName : `${locality}, Lucknow`}</Text>
           </View>
           <Text style={{ fontSize: 12, fontWeight: '700', color: C.primaryDark }}>Change</Text>
         </Pressable>

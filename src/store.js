@@ -1,6 +1,7 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { LOCALITIES } from './data';
+import { coordsLabel, lookupPlaceName } from './placeName';
 import { customerServices } from './services';
 import {
   clearStoredSession,
@@ -91,6 +92,9 @@ export function AppProvider({ children, services = customerServices, api = defau
   const [coords, setCoords] = useState(null); // null unless user grants real GPS
   const [locationStatus, setLocationStatus] = useState('manual'); // 'manual' | 'requesting' | 'gps' | 'denied'
   const [locationError, setLocationError] = useState(null);
+  // The name of the GPS fix ("Hazratganj, Lucknow"); coordinates until the lookup answers (src/placeName.js).
+  const [placeName, setPlaceName] = useState(null);
+  const placeLookup = useRef(0);
 
   const [retailers, setRetailers] = useState([]);
   const [selectedRetailerId, setSelectedRetailerId] = useState(null);
@@ -260,6 +264,8 @@ export function AppProvider({ children, services = customerServices, api = defau
 
   const setLocality = useCallback((place) => {
     setCoords(null);
+    setPlaceName(null);
+    placeLookup.current += 1;
     setLocationStatus('manual');
     setLocationError(null);
     setLocalityState(place);
@@ -272,6 +278,9 @@ export function AppProvider({ children, services = customerServices, api = defau
       const gps = await detectDeviceGps();
       setCoords(gps);
       setLocationStatus('gps');
+      setPlaceName(coordsLabel(gps));
+      const ask = ++placeLookup.current;
+      void lookupPlaceName(gps).then((name) => { if (placeLookup.current === ask) setPlaceName(name); });
       return gps;
     } catch (err) {
       setLocationStatus('denied');
@@ -613,6 +622,7 @@ export function AppProvider({ children, services = customerServices, api = defau
     setLocality,
     coords,
     locationStatus,
+    placeName,
     locationError,
     requestGpsLocation,
     retailers,

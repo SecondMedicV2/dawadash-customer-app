@@ -17,11 +17,11 @@ const initials = (name = '') => name.split(' ').map((w) => w[0]).join('').slice(
 
 /** App header: brand + 24x7 pill, active GPS or manual locality, account button. */
 export function Header() {
-  const { user, locality, coords } = useApp();
+  const { user, locality, coords, placeName } = useApp();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const areaLabel = coords
-    ? `GPS (${coords.lat.toFixed(3)}, ${coords.lng.toFixed(3)})`
+    ? placeName || `GPS (${coords.lat.toFixed(3)}, ${coords.lng.toFixed(3)})`
     : `${locality}, Lucknow`;
 
   return (
