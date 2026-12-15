@@ -64,6 +64,38 @@ export function riderLine(rider) {
   return [String(rider?.fullName || '').trim() || 'Your rider', vehicle].filter(Boolean).join(' · ');
 }
 
+// Opens the phone's dialer with this number (in the Android app too: it hands tel: links to the dialer).
+export function telUrl(phone) {
+  const clean = String(phone || '').replace(/[^\d+]/g, '');
+  return clean ? `tel:${clean}` : null;
+}
+
+function callNumber(phone, label) {
+  const url = telUrl(phone);
+  if (!url) {
+    notify(label, 'Phone number not available.');
+    return;
+  }
+  Linking.openURL(url).catch(() => notify(label, String(phone)));
+}
+
+// The customer calls the pharmacy, or the rider once one has the order, straight from the order.
+function CallButtons({ order }) {
+  const storePhone = order.retailer?.phone;
+  const riderPhone = order.rider?.phone;
+  if (!storePhone && !riderPhone) return null;
+  return (
+    <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+      {storePhone ? (
+        <Btn small variant="soft" title="Call Pharmacy" icon="phone" onPress={() => callNumber(storePhone, order.retailer?.pharmacyName || 'Pharmacy')} style={{ flex: 1 }} />
+      ) : null}
+      {riderPhone ? (
+        <Btn small variant="soft" title="Call Rider" icon="phone-in-talk" onPress={() => callNumber(riderPhone, order.rider?.fullName || 'Delivery partner')} style={{ flex: 1 }} />
+      ) : null}
+    </View>
+  );
+}
+
 function LiveTrackingPanel({ order, fetchOrderTracking }) {
   const [tracking, setTracking] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -95,15 +127,6 @@ function LiveTrackingPanel({ order, fetchOrderTracking }) {
   const osmEmbed = loc
     ? `https://www.openstreetmap.org/export/embed.html?bbox=${loc.longitude - 0.008},${loc.latitude - 0.006},${loc.longitude + 0.008},${loc.latitude + 0.006}&layer=mapnik&marker=${loc.latitude},${loc.longitude}`
     : null;
-
-  const callPhone = (phone, label) => {
-    const clean = String(phone || '').replace(/\s+/g, '');
-    if (!clean) {
-      notify(label, 'Phone contact unavailable.');
-      return;
-    }
-    Linking.openURL(`tel:${clean}`).catch(() => notify(label, clean));
-  };
 
   return (
     <Card>
@@ -159,16 +182,6 @@ function LiveTrackingPanel({ order, fetchOrderTracking }) {
       <Text style={{ fontSize: 11, color: C.muted, marginTop: 8 }}>
         {tracking?.etaMinutes ? `Estimated arrival: ${tracking.etaMinutes} min` : 'ETA requires configured mapping service.'}
       </Text>
-      {(tracking?.retailerLocation?.phone || tracking?.rider?.phone) ? (
-        <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-          {tracking?.retailerLocation?.phone ? (
-            <Btn small variant="soft" title="Call Pharmacy" icon="phone" onPress={() => callPhone(tracking.retailerLocation.phone, 'Pharmacy')} style={{ flex: 1 }} />
-          ) : null}
-          {tracking?.rider?.phone ? (
-            <Btn small variant="soft" title="Call Rider" icon="phone-in-talk" onPress={() => callPhone(tracking.rider.phone, 'Delivery Partner')} style={{ flex: 1 }} />
-          ) : null}
-        </View>
-      ) : null}
     </Card>
   );
 }
@@ -242,6 +255,7 @@ function OrderCard({ order, onCancel, onRetryPayment, fetchOrderTracking, onSubm
             {order.rejectionReason ? `Reason: ${order.rejectionReason}` : 'Order halted'}
           </Text>
         )}
+        {stage > 0 && stage < 5 ? <CallButtons order={order} /> : null}
         {(canRetry || canCancel) && (
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
             {canRetry ? <Btn small disabled={busy} title={busy ? 'Updating…' : 'Retry payment'} icon="refresh" onPress={() => onRetryPayment(order)} style={{ flex: 1 }} /> : null}
