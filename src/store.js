@@ -8,6 +8,7 @@ import {
   loadStoredSession,
   saveStoredSession,
 } from './apiClient';
+import { authReturnFrom, clearAuthReturnFromAddress, openGoogleSignIn } from './googleAuth';
 
 const Ctx = createContext(null);
 
@@ -57,6 +58,14 @@ export function AppProvider({ children, services = customerServices, api = custo
   const [user, setUserState] = useState(() => normalizeUser(loadStoredSession().user));
   const [authReady, setAuthReady] = useState(false);
   const [pendingPhone, setPendingPhone] = useState('');
+  // After Google sign-in with no account yet: { email, fullName, accessToken } until the mobile number is given.
+  const [pendingGoogleSignup, setPendingGoogleSignup] = useState(null);
+  // Back from Google sign-in, the address carries a Supabase access token (or why it failed); read once at start.
+  const [googleReturn] = useState(() => authReturnFrom(typeof globalThis.location !== 'undefined' ? String(globalThis.location.href) : ''));
+  const [googleError, setGoogleError] = useState(() => {
+    if (!googleReturn?.error) return '';
+    return /denied|cancel/i.test(googleReturn.error) ? 'Google sign-in was cancelled.' : `Google sign-in failed: ${googleReturn.error}`;
+  });
   const [cart, setCart] = useState({});
   const [cartRetailerId, setCartRetailerId] = useState(null);
   const [prescription, setPrescription] = useState(null);
@@ -112,11 +121,36 @@ export function AppProvider({ children, services = customerServices, api = custo
     }
   }, [api]);
 
+  // Back from Google sign-in with a token: exchange it for a DawaDash session.
+  useEffect(() => {
+    if (!googleReturn) return undefined;
+    clearAuthReturnFromAddress();
+    if (!googleReturn.accessToken) return undefined;
+    const ret = googleReturn;
+    let active = true;
+    api.loginWithGoogle(ret.accessToken)
+      .then((res) => {
+        if (!active) return undefined;
+        setUserState(normalizeUser(res.user));
+        return refreshCustomerData();
+      })
+      .catch((err) => {
+        if (!active) return;
+        if (err?.code === 'NOT_REGISTERED') {
+          setPendingGoogleSignup({ email: err.data?.email || '', fullName: err.data?.fullName || '', accessToken: ret.accessToken });
+        } else {
+          setGoogleError(err?.message || 'Google sign-in failed.');
+        }
+      });
+    return () => { active = false; };
+  }, [api, googleReturn, refreshCustomerData]);
+
   // Verify stored token on startup
   useEffect(() => {
     let active = true;
     const stored = loadStoredSession();
-    if (!stored?.token) {
+    if (!stored?.token || googleReturn?.accessToken) {
+      // No saved session, or the Google return above is signing in.
       setAuthReady(true);
       return undefined;
     }
@@ -137,7 +171,7 @@ export function AppProvider({ children, services = customerServices, api = custo
         if (active) setAuthReady(true);
       });
     return () => { active = false; };
-  }, [api, refreshCustomerData]);
+  }, [api, googleReturn, refreshCustomerData]);
 
   // Fetch nearby verified active pharmacies whenever location changes
   const refreshNearbyRetailers = useCallback(async (locationQuery) => {
@@ -280,13 +314,23 @@ export function AppProvider({ children, services = customerServices, api = custo
     [retailers, cartRetailerId, selectedRetailerId],
   );
 
-  // Auth methods
-  const loginWithFirebase = useCallback(async (idToken) => {
-    const res = await api.loginWithFirebase(idToken);
+  // Auth methods: Google only (through Supabase Auth). See src/googleAuth.js.
+  const signInWithGoogle = useCallback(() => {
+    setGoogleError('');
+    setPendingGoogleSignup(null);
+    openGoogleSignIn();
+  }, []);
+
+  const completeGoogleSignup = useCallback(async ({ phone, fullName }) => {
+    if (!pendingGoogleSignup?.accessToken) throw new Error('Please sign in with Google again.');
+    const res = await api.loginWithGoogle(pendingGoogleSignup.accessToken, { phone, fullName });
+    setPendingGoogleSignup(null);
     setUserState(normalizeUser(res.user));
     await refreshCustomerData();
     return res.user;
-  }, [api, refreshCustomerData]);
+  }, [api, pendingGoogleSignup, refreshCustomerData]);
+
+  const cancelGoogleSignup = useCallback(() => setPendingGoogleSignup(null), []);
 
   const loginWithPassword = useCallback(async ({ identifier, password }) => {
     const res = await api.login({ identifier, password });
@@ -503,7 +547,11 @@ export function AppProvider({ children, services = customerServices, api = custo
     setUser,
     pendingPhone,
     setPendingPhone,
-    loginWithFirebase,
+    signInWithGoogle,
+    completeGoogleSignup,
+    cancelGoogleSignup,
+    pendingGoogleSignup,
+    googleError,
     loginWithPassword,
     registerAccount,
     requestOtp,

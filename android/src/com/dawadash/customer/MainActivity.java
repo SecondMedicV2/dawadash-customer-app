@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -23,6 +24,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
+import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -37,7 +39,10 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.widget.Toast;
 import java.io.File;
+import java.math.BigInteger;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -100,10 +105,83 @@ public class MainActivity extends Activity {
         applySystemBars(root);
         setupWebView();
 
+        if (handleAuthReturn(getIntent())) return;
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
         } else {
             loadApp();
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleAuthReturn(intent);
+    }
+
+    // ---------- Google sign-in ----------
+    // Google refuses sign-in inside a WebView, so the web app calls DawaDashNative.openGoogleSignIn(url) with
+    // Supabase's /auth/v1/authorize?provider=google page. It opens in a Custom Tab (or the browser) and returns to
+    // com.dawadash.customer://auth?n=<nonce>#access_token=...; the web app is then loaded with that #hash. The nonce
+    // means only a sign-in this app started is accepted (another app cannot push its own session).
+    // That return address must be allowed in Supabase > Authentication > URL Configuration.
+    static final String AUTH_SCHEME = "com.dawadash.customer";
+    private static final String AUTH_PREFS = "dawadash_auth";
+    private static final String AUTH_NONCE = "google_nonce";
+
+    private void openGoogleSignIn(String authorizeUrl) {
+        Uri u = Uri.parse(authorizeUrl == null ? "" : authorizeUrl);
+        String host = u.getHost() == null ? "" : u.getHost();
+        if (!"https".equals(u.getScheme()) || !host.endsWith(".supabase.co") || !"/auth/v1/authorize".equals(u.getPath())
+                || !"google".equals(u.getQueryParameter("provider")) || u.getQueryParameter("redirect_to") != null) {
+            return; // only Supabase's Google sign-in page, with the return address added here
+        }
+        String nonce = new BigInteger(130, new SecureRandom()).toString(32);
+        getSharedPreferences(AUTH_PREFS, MODE_PRIVATE).edit().putString(AUTH_NONCE, nonce).apply();
+        Uri target = u.buildUpon().appendQueryParameter("redirect_to", AUTH_SCHEME + "://auth?n=" + nonce).build();
+        Intent intent = new Intent(Intent.ACTION_VIEW, target);
+        intent.addCategory(Intent.CATEGORY_BROWSABLE);
+        // A Custom Tab without the androidx.browser library: the session extra asks the browser for a tab.
+        Bundle extras = new Bundle();
+        extras.putBinder("android.support.customtabs.extra.SESSION", null);
+        intent.putExtras(extras);
+        intent.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", PRIMARY);
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "Install a web browser to sign in with Google.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** True (and the web app is loading) when the intent is the return from Google sign-in. */
+    private boolean handleAuthReturn(Intent intent) {
+        Uri data = intent == null ? null : intent.getData();
+        if (data == null || !AUTH_SCHEME.equals(data.getScheme()) || !"auth".equals(data.getHost())) return false;
+        SharedPreferences prefs = getSharedPreferences(AUTH_PREFS, MODE_PRIVATE);
+        String expected = prefs.getString(AUTH_NONCE, null);
+        prefs.edit().remove(AUTH_NONCE).apply();
+        String fragment = "";
+        if (expected != null && expected.equals(data.getQueryParameter("n"))) {
+            fragment = data.getEncodedFragment();
+            if (fragment == null || fragment.isEmpty()) {
+                String error = data.getQueryParameter("error_description");
+                if (error == null) error = data.getQueryParameter("error");
+                fragment = error == null ? "" : "error_description=" + Uri.encode(error);
+            }
+        }
+        // A fresh query makes the WebView load the page again (a #hash change alone would not); the web app
+        // removes it from the address bar together with the #hash.
+        mainFrameFailed = false;
+        webView.loadUrl(APP_URL + "?auth=" + System.currentTimeMillis() + (fragment.isEmpty() ? "" : "#" + fragment));
+        return true;
+    }
+
+    /** Methods the web app can call (window.DawaDashNative). Only this app's own pages are loaded in the WebView. */
+    private class NativeBridge {
+        @JavascriptInterface
+        public void openGoogleSignIn(String authorizeUrl) {
+            runOnUiThread(() -> MainActivity.this.openGoogleSignIn(authorizeUrl));
         }
     }
 
@@ -229,6 +307,8 @@ public class MainActivity extends Activity {
         webView.setVerticalScrollBarEnabled(false);
         webView.setHorizontalScrollBarEnabled(false);
         s.setTextZoom(100);
+
+        webView.addJavascriptInterface(new NativeBridge(), "DawaDashNative");
 
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false);
