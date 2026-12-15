@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Back to DawaDash</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f4faf7; color: #10302a;
+         display: flex; min-height: 100vh; align-items: center; justify-content: center; }
+  .card { background: #fff; border-radius: 18px; padding: 28px 24px; max-width: 340px; width: calc(100% - 48px); text-align: center;
+          box-shadow: 0 6px 24px rgba(16, 48, 42, .08); }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  p { font-size: 14px; color: #4b635c; margin: 0 0 20px; line-height: 1.45; }
+  a.btn { display: block; background: #0f7a5c; color: #fff; text-decoration: none; font-weight: 700; padding: 14px; border-radius: 12px; }
+  .err { color: #a33; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1 id="title">Signing you in…</h1>
+  <p id="text">Opening the DawaDash app.</p>
+  <a class="btn" id="open" href="#" style="display:none">Open DawaDash app</a>
+</div>
+<script>
+// Google sign-in from the DawaDash Android app lands here (MainActivity.AUTH_RETURN_PAGE) with ?n=<nonce> and the
+// Supabase session in the #hash. Chrome does not open an app from a server redirect without a tap, so this page opens
+// it with an intent:// link (only the com.dawadash.customer package can receive it), and offers a button as well.
+(function () {
+  var PARAMS = ['access_token', 'refresh_token', 'expires_in', 'expires_at', 'token_type', 'provider_token', 'error', 'error_description'];
+  var query = new URLSearchParams(location.search);
+  var hash = new URLSearchParams(location.hash.replace(/^#/, ''));
+  var nonce = query.get('n');
+  // Keep the session out of the address bar and history.
+  try { history.replaceState(null, '', location.pathname); } catch (e) {}
+
+  if (!nonce) {
+    // Not from the app: the web app handles a #access_token itself.
+    location.replace('/' + (location.hash || ''));
+    return;
+  }
+  var out = new URLSearchParams();
+  out.set('n', nonce);
+  PARAMS.forEach(function (k) {
+    var v = hash.get(k) || query.get(k);
+    if (v) out.set(k, v);
+  });
+  var target = 'intent://auth?' + out.toString() +
+    '#Intent;scheme=com.dawadash.customer;package=com.dawadash.customer;end';
+
+  var btn = document.getElementById('open');
+  btn.href = target;
+  btn.style.display = 'block';
+  if (out.get('error') || out.get('error_description')) {
+    document.getElementById('title').textContent = 'Sign-in did not finish';
+    var t = document.getElementById('text');
+    t.className = 'err';
+    t.textContent = 'Go back to the app and try again.';
+  } else {
+    document.getElementById('text').textContent = 'If the app does not open by itself, tap the button.';
+  }
+  location.href = target;
+})();
+</script>
+</body>
+</html>

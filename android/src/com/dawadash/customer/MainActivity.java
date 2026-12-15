@@ -122,10 +122,16 @@ public class MainActivity extends Activity {
     // ---------- Google sign-in ----------
     // Google refuses sign-in inside a WebView, so the web app calls DawaDashNative.openGoogleSignIn(url) with
     // Supabase's /auth/v1/authorize?provider=google page. It opens in a Custom Tab (or the browser) and returns to
-    // com.dawadash.customer://auth?n=<nonce>#access_token=…; the web app is then loaded with that #hash and keeps the
-    // session. The nonce means only a sign-in this app started is accepted (another app cannot push its own session).
-    // That redirect URL must be allowed in Supabase > Authentication > URL Configuration.
+    // the app through https://dawadash-customer.web.app/app-auth?n=<nonce> (public/app-auth.html): Chrome will not
+    // open an app straight from a server redirect without a tap, so that page opens the app with an intent:// link
+    // (and shows an "Open DawaDash app" button) as com.dawadash.customer://auth?n=<nonce>&access_token=…
+    // The web app is then loaded with the session in its #hash. The nonce means only a sign-in this app started is
+    // accepted (another app cannot push its own session). https://dawadash-customer.web.app/** must be allowed in
+    // Supabase > Authentication > URL Configuration > Redirect URLs.
     static final String AUTH_SCHEME = "com.dawadash.customer";
+    static final String AUTH_RETURN_PAGE = "https://dawadash-customer.web.app/app-auth";
+    private static final String[] AUTH_PARAMS = {
+            "access_token", "refresh_token", "expires_in", "expires_at", "token_type", "provider_token", "error", "error_description"};
     private static final String AUTH_PREFS = "dawadash_auth";
     private static final String AUTH_NONCE = "google_nonce";
 
@@ -138,7 +144,7 @@ public class MainActivity extends Activity {
         }
         String nonce = new BigInteger(130, new SecureRandom()).toString(32);
         getSharedPreferences(AUTH_PREFS, MODE_PRIVATE).edit().putString(AUTH_NONCE, nonce).apply();
-        Uri target = u.buildUpon().appendQueryParameter("redirect_to", AUTH_SCHEME + "://auth?n=" + nonce).build();
+        Uri target = u.buildUpon().appendQueryParameter("redirect_to", AUTH_RETURN_PAGE + "?n=" + nonce).build();
         Intent intent = new Intent(Intent.ACTION_VIEW, target);
         intent.addCategory(Intent.CATEGORY_BROWSABLE);
         // A Custom Tab without the androidx.browser library: the session extra asks the browser for a tab.
@@ -163,6 +169,17 @@ public class MainActivity extends Activity {
         String fragment = "";
         if (expected != null && expected.equals(data.getQueryParameter("n"))) {
             fragment = data.getEncodedFragment();
+            if (fragment == null || fragment.isEmpty()) {
+                // From the app-auth page the session comes in the query string (an intent:// link has no #hash of its own).
+                StringBuilder fromQuery = new StringBuilder();
+                for (String key : AUTH_PARAMS) {
+                    String value = data.getQueryParameter(key);
+                    if (value == null || key.startsWith("error")) continue;
+                    if (fromQuery.length() > 0) fromQuery.append('&');
+                    fromQuery.append(key).append('=').append(Uri.encode(value));
+                }
+                fragment = fromQuery.toString();
+            }
             if (fragment == null || fragment.isEmpty()) {
                 String error = data.getQueryParameter("error_description");
                 if (error == null) error = data.getQueryParameter("error");
