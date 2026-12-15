@@ -55,7 +55,7 @@ const DETAIL = {
   prescriptionRequired: false, prescriptionApproved: false, deliveryOtp: '4821', cancelReason: null,
   items: [{ itemId: 'ITM-1', name: 'Dolo 650', brand: 'Micro Labs', packSize: '15 tablets', quantity: 2, mrpPaise: 3400, unitPricePaise: 3100, lineTotalPaise: 6200, rxRequired: false, available: true }],
   timeline: [{ status: 'store_assigned', label: 'Waiting for the store to accept', at: '2026-12-10T08:00:00.000Z', reason: null }],
-  rider: { name: 'Ravi', vehicleType: 'bike', vehicleNumber: null, location: { lat: 26.86, lng: 81.01, at: '2026-12-10T08:30:00.000Z' } },
+  rider: { name: 'Ravi', phone: '9888888888', vehicleType: 'bike', vehicleNumber: null, location: { lat: 26.86, lng: 81.01, at: '2026-12-10T08:30:00.000Z' } },
   createdAt: '2026-12-10T08:00:00.000Z', updatedAt: '2026-12-10T08:30:00.000Z',
 };
 
@@ -103,7 +103,7 @@ test('a /v2 order reads like a /v1 order: upper-case status, rider, address, lin
   assert.equal(o.canCancel, false);
   assert.equal(o.totalPaise, 6200);
   assert.deepEqual(o.retailer, { id: 'LKO01', pharmacyName: 'Asha Medicals', phone: '9999999999' });
-  assert.deepEqual(o.rider, { fullName: 'Ravi', vehicleType: 'bike', vehicleNumber: '' });
+  assert.deepEqual(o.rider, { fullName: 'Ravi', phone: '9888888888', vehicleType: 'bike', vehicleNumber: '' });
   assert.deepEqual(o.deliveryAddress, { addressLine: '12 Park Lane', locality: 'Gomti Nagar', pincode: '226010', city: 'Lucknow', label: 'Home' });
   assert.equal(o.deliveryOtp, '4821');
   assert.deepEqual(o.items, [{ id: 'ITM-1', medicineId: 'ITM-1', medicineName: 'Dolo 650', packSize: '15 tablets', quantity: 2, unitPricePaise: 3100, lineTotalPaise: 6200 }]);
@@ -116,7 +116,7 @@ test('a /v2 order reads like a /v1 order: upper-case status, rider, address, lin
 test('tracking: the rider and the live position, stale after two minutes; no rider before pickup', () => {
   const t = erp.trackingFromV2(DETAIL, new Date('2026-12-10T08:31:00.000Z').getTime());
   assert.equal(t.status, 'OUT_FOR_DELIVERY');
-  assert.deepEqual(t.rider, { fullName: 'Ravi', vehicleType: 'bike', vehicleNumber: '' });
+  assert.deepEqual(t.rider, { fullName: 'Ravi', phone: '9888888888', vehicleType: 'bike', vehicleNumber: '' });
   assert.deepEqual(t.latestLocation, { latitude: 26.86, longitude: 81.01, capturedAt: '2026-12-10T08:30:00.000Z', ageSeconds: 60, isStale: false, accuracyMeters: null });
   assert.deepEqual(t.riderLocation, { lat: 26.86, lng: 81.01 });
   assert.equal(erp.trackingFromV2(DETAIL, new Date('2026-12-10T08:33:00.000Z').getTime()).latestLocation.isStale, true);

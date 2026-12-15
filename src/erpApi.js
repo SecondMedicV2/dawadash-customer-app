@@ -154,7 +154,7 @@ export function orderFromV2(d) {
 }
 
 function riderFromV2(r) {
-  return { fullName: r.name || 'Your rider', vehicleType: r.vehicleType || '', vehicleNumber: r.vehicleNumber || '' };
+  return { fullName: r.name || 'Your rider', phone: r.phone || null, vehicleType: r.vehicleType || '', vehicleNumber: r.vehicleNumber || '' };
 }
 
 export function trackingFromV2(d, now = Date.now()) {
