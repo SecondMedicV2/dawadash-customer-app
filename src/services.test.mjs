@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createCustomerServices, customerServices, retailerAcquisition, retentionAnalytics } from './services.js';
+import { createCustomerServices, demoAdapter, retailerAcquisition, retentionAnalytics } from './services.js';
+
+// The app itself runs on SM-ERP; these check the local-only (no backend) records.
+const customerServices = createCustomerServices(demoAdapter);
 
 test('medicine order request stays local and pending provider integration', async () => {
   const order = await customerServices.createOrder({ kind: 'medicine', items: [{ medicineId: 'm1', quantity: 1 }] });

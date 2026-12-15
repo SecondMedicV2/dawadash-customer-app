@@ -1,12 +1,14 @@
 // The customer app on SM-ERP's database (DawaDash API /v2, Supabase sign-in): the same interface as customerApi in
-// apiClient.js, so the screens do not change. Switched on with EXPO_PUBLIC_DATA_SOURCE=erp.
+// apiClient.js, so the screens do not change. On by default (EXPO_PUBLIC_DATA_SOURCE=v1 turns it off).
 // What /v2 does not have yet is said plainly instead of pretending: saved addresses stay on this phone,
 // prescription upload, online payment, pickup at the counter, reviews and complaints are not available.
 import { ApiError, getApiBaseUrl, mapOfferToMedicine } from './apiClient.js';
 import * as auth from './erpAuth.js';
 
 // Written as `process.env.EXPO_PUBLIC_DATA_SOURCE` so Expo puts the value into the web bundle.
-export const isErpBackend = process.env.EXPO_PUBLIC_DATA_SOURCE === 'erp';
+// SM-ERP (/v2, email or Google sign-in) is the default, so a build without the setting can never bring back the old
+// /v1 phone-number login; only EXPO_PUBLIC_DATA_SOURCE=v1 selects /v1 data (sign-in stays email/Google).
+export const isErpBackend = process.env.EXPO_PUBLIC_DATA_SOURCE !== 'v1';
 
 /** Rough centres of the Lucknow localities in the picker, used to find stores before the customer shares GPS. */
 export const LOCALITY_POINTS = {

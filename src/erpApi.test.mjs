@@ -59,8 +59,8 @@ const DETAIL = {
   createdAt: '2026-12-10T08:00:00.000Z', updatedAt: '2026-12-10T08:30:00.000Z',
 };
 
-test('without EXPO_PUBLIC_DATA_SOURCE=erp the app stays on /v1', () => {
-  assert.equal(erp.isErpBackend, false);
+test('without EXPO_PUBLIC_DATA_SOURCE the app runs on SM-ERP (/v2), never the /v1 phone login', () => {
+  assert.equal(erp.isErpBackend, true);
   assert.equal(api.isErp, true);
   assert.equal(customerApi.isErp, undefined);
 });
