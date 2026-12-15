@@ -25,7 +25,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      # The customer app runs on SM-ERP (/v2): Google or email sign-in, no phone login.
       - run: npm run build:web
+        env:
+          EXPO_PUBLIC_DATA_SOURCE: erp
       - uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ env.WIF_PROVIDER }}

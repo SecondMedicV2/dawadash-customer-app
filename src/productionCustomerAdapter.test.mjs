@@ -46,7 +46,7 @@ test('production adapter: createOrder enforces cart validation, retailer selecti
   // Missing retailer fails
   await assert.rejects(
     adapter.createOrder({ items: [{ id: 'm1', qty: 1 }], retailerId: null, addressId: 'addr-1' }),
-    /verified local pharmacy within 3 km must be selected/,
+    /Select a verified pharmacy near you first/,
   );
 
   // Missing address fails

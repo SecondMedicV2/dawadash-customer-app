@@ -44,7 +44,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # The customer app runs on SM-ERP (/v2): Google or email sign-in, no phone login.
       - run: npm run build:web
+        env:
+          EXPO_PUBLIC_DATA_SOURCE: erp
       - name: Smoke-check build output
         run: test -f web-dist/index.html && ls web-dist/_expo/static/js/web/*.js
       - uses: google-github-actions/auth@v2

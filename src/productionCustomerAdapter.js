@@ -108,7 +108,7 @@ export function createProductionCustomerAdapter({
         throw new ApiError('Cart must contain at least one item to place an order.', 400, 'EMPTY_CART');
       }
       if (!input.retailerId) {
-        throw new ApiError('A verified local pharmacy within 3 km must be selected.', 400, 'NO_RETAILER_SELECTED');
+        throw new ApiError('Select a verified pharmacy near you first.', 400, 'NO_RETAILER_SELECTED');
       }
       if (!input.addressId && !input.deliveryAddress) {
         throw new ApiError('A confirmed customer delivery address is required.', 400, 'MISSING_DELIVERY_ADDRESS');

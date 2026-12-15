@@ -72,10 +72,6 @@ test('status bar appearance and remaining demo disclosures come from brand confi
   assert.match(app, /StatusBar style=\{BRAND\.brand\.theme\.statusBarStyle\}/);
   assert.doesNotMatch(app, /StatusBar style="(?:light|dark)"/);
   for (const disclaimer of [
-    'demoSignInAction',
-    'demoOtpTitle',
-    'demoOtpAction',
-    'demoOtpNotice',
     'refillRecordsTitle',
     'refillSamplePrescription',
     'refillRepeatPrescription',
@@ -83,10 +79,8 @@ test('status bar appearance and remaining demo disclosures come from brand confi
   ]) {
     assert.ok(ACTIVE_BRAND_CONFIG.brand.disclaimers[disclaimer]);
   }
-  assert.match(auth, /BRAND\.brand\.disclaimers\.demoSignInAction/);
-  assert.match(auth, /BRAND\.brand\.disclaimers\.demoOtpTitle/);
-  assert.match(auth, /BRAND\.brand\.disclaimers\.demoOtpAction/);
-  assert.match(auth, /BRAND\.brand\.disclaimers\.demoOtpNotice/);
+  // The phone-number sign-in and its demo OTP notices are gone: customers sign in by email or Google only.
+  assert.doesNotMatch(auth, /PhoneLoginScreen|PhoneOtpScreen|MOBILE NUMBER|PHONE OR EMAIL/);
   assert.match(refills, /BRAND\.brand\.disclaimers\.refillRecordsTitle/);
   assert.match(refills, /BRAND\.brand\.disclaimers\.refillRepeatPrescription/);
   assert.match(refills, /BRAND\.brand\.disclaimers\.refillSamplePrescription/);

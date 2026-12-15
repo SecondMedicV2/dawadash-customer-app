@@ -1,103 +1,64 @@
+# Builds the signed DawaDash Customer APK with Gradle, offline from this computer's Gradle cache.
+# The app itself loads live from Firebase Hosting (android/src/.../MainActivity.java), so no web files are packed in.
 # Native tools write notes to stderr; failures are caught via $LASTEXITCODE after each step.
 $ErrorActionPreference = "Continue"
 
 $AndroidSdk = "C:\Users\DELL\AppData\Local\Android\Sdk"
-$BuildTools = "$AndroidSdk\build-tools\35.0.0"
-$AndroidJar = "$AndroidSdk\platforms\android-35\android.jar"
-$JdkBin = "C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot\bin"
-
-$aapt2 = "$BuildTools\aapt2.exe"
-$d8 = "$BuildTools\d8.bat"
-$zipalign = "$BuildTools\zipalign.exe"
-$apksigner = "$BuildTools\apksigner.bat"
-$javac = "$JdkBin\javac.exe"
-$jar = "$JdkBin\jar.exe"
-$keytool = "$JdkBin\keytool.exe"
+# The first Java that is installed: JAVA_HOME if valid, a Temurin JDK, else the one bundled with Android Studio.
+$JavaHome = @($env:JAVA_HOME) + @(Get-ChildItem "C:\Program Files\Eclipse Adoptium" -Directory -ErrorAction SilentlyContinue |
+        Sort-Object Name -Descending | ForEach-Object { $_.FullName }) +
+    @(Get-ChildItem "C:\Program Files\Android" -Directory -Filter "Android Studio*" -ErrorAction SilentlyContinue |
+        ForEach-Object { Join-Path $_.FullName "jbr" }) |
+    Where-Object { $_ -and (Test-Path (Join-Path $_ "bin\java.exe")) } | Select-Object -First 1
+if (-not $JavaHome) { throw "No Java found. Install a JDK (17 or later) or Android Studio, or set JAVA_HOME." }
+$apksigner = "$AndroidSdk\build-tools\35.0.0\apksigner.bat"
 
 $appDir = $PSScriptRoot
 if (-not $appDir) { $appDir = (Resolve-Path ".").Path }
 $androidDir = Join-Path $appDir "android"
-
-$buildDir = Join-Path $androidDir "build"
 $distDir = Join-Path $appDir "dist"
 $rootDir = (Resolve-Path "$appDir\..\..").Path
+New-Item -ItemType Directory -Path $distDir -Force | Out-Null
 
-if (Test-Path $buildDir) { Remove-Item -Path $buildDir -Recurse -Force }
-New-Item -ItemType Directory -Path "$buildDir\gen", "$buildDir\obj", "$buildDir\dex", $distDir -Force | Out-Null
+# Gradle 8.14.3 as already installed by Android Studio / earlier builds (no wrapper download).
+$gradle = Get-ChildItem "$env:USERPROFILE\.gradle\wrapper\dists\gradle-8.14.3-all" -Directory -ErrorAction SilentlyContinue |
+    ForEach-Object { Join-Path $_.FullName "gradle-8.14.3\bin\gradle.bat" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $gradle) { throw "Gradle 8.14.3 not found under $env:USERPROFILE\.gradle\wrapper\dists. Open the android folder once in Android Studio." }
 
 Write-Host "==========================================" -ForegroundColor Cyan
 Write-Host " Building DawaDash Customer Android APK   " -ForegroundColor Cyan
 Write-Host "==========================================" -ForegroundColor Cyan
 
-# 1. Compile resources with aapt2
-Write-Host "[1/7] Compiling Android resources..." -ForegroundColor Yellow
-$compiledResZip = "$buildDir\compiled_res.zip"
-& $aapt2 compile --dir "$androidDir\res" -o $compiledResZip
-if ($LASTEXITCODE -ne 0) { throw "aapt2 compile failed with code $LASTEXITCODE" }
-
-# 2. Link resources and generate R.java
-Write-Host "[2/7] Linking resources and generating R.java..." -ForegroundColor Yellow
-$baseApk = "$buildDir\base.apk"
-$manifest = "$androidDir\AndroidManifest.xml"
-$assets = "$androidDir\assets"
-
-$linkArgs = @('link', '-o', $baseApk, '-I', $AndroidJar, '--manifest', $manifest, $compiledResZip, '--java', "$buildDir\gen", '--auto-add-overlay')
-if ((Test-Path $assets) -and (Get-ChildItem $assets -Recurse -File)) { $linkArgs += @('-A', $assets) }
-& $aapt2 @linkArgs
-if ($LASTEXITCODE -ne 0) { throw "aapt2 link failed with code $LASTEXITCODE" }
-
-# 3. Compile Java sources
-Write-Host "[3/7] Compiling Java source files..." -ForegroundColor Yellow
-$javaFiles = @()
-$javaFiles += (Get-ChildItem -Path "$buildDir\gen" -Filter *.java -Recurse | ForEach-Object { $_.FullName })
-$javaFiles += (Get-ChildItem -Path "$androidDir\src" -Filter *.java -Recurse | ForEach-Object { $_.FullName })
-
-$javaFilesListFile = "$buildDir\sources.txt"
-[System.IO.File]::WriteAllLines($javaFilesListFile, $javaFiles, [System.Text.Encoding]::ASCII)
-
-& $javac -encoding UTF-8 -d "$buildDir\obj" -cp $AndroidJar "@$javaFilesListFile"
-if ($LASTEXITCODE -ne 0) { throw "javac failed with code $LASTEXITCODE" }
-
-# 4. Convert classes to DEX bytecode with D8
-Write-Host "[4/7] Converting bytecode to classes.dex with D8..." -ForegroundColor Yellow
-$classFiles = (Get-ChildItem -Path "$buildDir\obj" -Filter *.class -Recurse | ForEach-Object { $_.FullName })
-
-& $d8 --output "$buildDir\dex" --lib $AndroidJar --min-api 26 $classFiles
-if ($LASTEXITCODE -ne 0) { throw "d8 failed with code $LASTEXITCODE" }
-
-# 5. Add classes.dex into base.apk
-Write-Host "[5/7] Packaging classes.dex into APK..." -ForegroundColor Yellow
-Push-Location "$buildDir\dex"
-try {
-    & $jar uf $baseApk classes.dex
-    if ($LASTEXITCODE -ne 0) { throw "jar uf failed with code $LASTEXITCODE" }
-} finally {
-    Pop-Location
-}
-
-# 6. Align APK with zipalign
-Write-Host "[6/7] 4-byte zip alignment..." -ForegroundColor Yellow
-$alignedApk = "$buildDir\aligned.apk"
-& $zipalign -f -p 4 $baseApk $alignedApk
-if ($LASTEXITCODE -ne 0) { throw "zipalign failed with code $LASTEXITCODE" }
-
-# 7. Sign APK with apksigner
-Write-Host "[7/7] Signing APK with release keystore..." -ForegroundColor Yellow
+# 1. Signing: the same release keystore as every earlier APK, so phones update in place
+Write-Host "[1/3] Checking release keystore..." -ForegroundColor Yellow
 $keystore = "$androidDir\dawadash-release.keystore"
 if (-not (Test-Path $keystore)) {
-    Write-Host "Generating release keystore..." -ForegroundColor Cyan
-    & $keytool -genkeypair -v -keystore $keystore -alias dawadash -keyalg RSA -keysize 2048 -validity 10000 -storepass dawadash123 -keypass dawadash123 -dname "CN=DawaDash Customer, OU=Mobile, O=DawaDash, L=Lucknow, ST=Uttar Pradesh, C=IN"
-    if ($LASTEXITCODE -ne 0) { throw "keytool failed with code $LASTEXITCODE" }
+    throw "Release keystore missing at $keystore! Never generate a new one: installed apps could no longer update."
+}
+if (-not $env:DAWADASH_CUSTOMER_KEYSTORE_PASS -or -not $env:DAWADASH_CUSTOMER_KEY_PASS) {
+    throw "Signing passwords missing! Set the DAWADASH_CUSTOMER_KEYSTORE_PASS and DAWADASH_CUSTOMER_KEY_PASS environment variables first."
 }
 
-$outputApk = "$distDir\DawaDash-Customer.apk"
-& $apksigner sign --ks $keystore --ks-pass pass:dawadash123 --ks-key-alias dawadash --key-pass pass:dawadash123 --out $outputApk $alignedApk
-if ($LASTEXITCODE -ne 0) { throw "apksigner sign failed with code $LASTEXITCODE" }
+# 2. Build and sign with Gradle (Firebase push included; google-services.json is read from android/)
+Write-Host "[2/3] Building with Gradle (offline)..." -ForegroundColor Yellow
+$env:JAVA_HOME = $JavaHome
+$env:ANDROID_HOME = $AndroidSdk
+Push-Location $androidDir
+& $gradle --offline --console=plain assembleRelease
+$code = $LASTEXITCODE
+Pop-Location
+if ($code -ne 0) { throw "Gradle build failed with code $code" }
 
-# Verify APK signature
-Write-Host "Verifying APK signature..." -ForegroundColor Cyan
-& $apksigner verify --verbose $outputApk
+$built = Get-ChildItem "$androidDir\build\outputs\apk\release\*.apk" | Select-Object -First 1
+if (-not $built) { throw "Gradle finished but no release APK was found." }
+
+# 3. Verify the signature and copy the APK out
+Write-Host "[3/3] Verifying APK signature..." -ForegroundColor Yellow
+& $apksigner verify --verbose $built.FullName
 if ($LASTEXITCODE -ne 0) { throw "apksigner verify failed with code $LASTEXITCODE" }
+
+$outputApk = "$distDir\DawaDash-Customer.apk"
+Copy-Item -Path $built.FullName -Destination $outputApk -Force
 
 # Copy to root directory for convenient download
 $rootApk = Join-Path $rootDir "DawaDash-Customer.apk"
@@ -108,9 +69,7 @@ Copy-Item -Path $outputApk -Destination $rootApk -Force
 $releaseApk = Join-Path $appDir "downloads\DawaDash-Customer.apk"
 Copy-Item -Path $outputApk -Destination $releaseApk -Force
 
-$apkSize = (Get-Item $outputApk).Length
-$apkSizeMB = [math]::Round($apkSize / 1MB, 2)
-
+$apkSizeMB = [math]::Round((Get-Item $outputApk).Length / 1MB, 2)
 Write-Host "==========================================" -ForegroundColor Green
 Write-Host " BUILD SUCCESSFUL!                        " -ForegroundColor Green
 Write-Host " Output APK: $outputApk ($apkSizeMB MB)   " -ForegroundColor Green

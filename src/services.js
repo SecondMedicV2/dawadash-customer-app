@@ -3,6 +3,7 @@
 
 import { createProductionCustomerAdapter } from './productionCustomerAdapter.js';
 import { customerApi } from './apiClient.js';
+import { erpCustomerApi, isErpBackend } from './erpApi.js';
 
 const id = (prefix) => `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
@@ -37,10 +38,13 @@ export const isProductionServicesEnabled = () =>
 
 export const productionAdapter = createProductionCustomerAdapter({ api: customerApi });
 
+// SM-ERP (EXPO_PUBLIC_DATA_SOURCE=erp): order status is read from /v2 every 30 s; pushes refresh it sooner.
+export const erpAdapter = createProductionCustomerAdapter({ api: erpCustomerApi, pollIntervalMs: 30000 });
+
 // Local-only records let the mobile flows be exercised without claiming a backend request succeeded.
 // When EXPO_PUBLIC_USE_PRODUCTION_SERVICES=true, routes through authoritative Cloud Run + Convex adapters.
 export const customerServices = createCustomerServices(
-  isProductionServicesEnabled() ? productionAdapter : demoAdapter
+  isErpBackend ? erpAdapter : isProductionServicesEnabled() ? productionAdapter : demoAdapter
 );
 
 export { createProductionCustomerAdapter };
