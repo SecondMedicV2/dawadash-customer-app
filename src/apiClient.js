@@ -141,10 +141,12 @@ export const customerApi = {
     saveStoredSession({ token: data.token, expiresAt: data.expiresAt, user: data.user });
     return data;
   },
-  loginWithFirebase: async (idToken) => {
-    const data = await apiRequest('/v1/auth/firebase', {
+  // Google sign-in: a Supabase access token from Google. A new person gets ApiError code NOT_REGISTERED and is
+  // asked for a mobile number, then this is called again with registration { phone, fullName }.
+  loginWithGoogle: async (accessToken, registration) => {
+    const data = await apiRequest('/v1/auth/google', {
       method: 'POST',
-      body: { idToken, expectedRole: 'CUSTOMER' },
+      body: { accessToken, expectedRole: 'CUSTOMER', ...(registration ? { registration } : {}) },
       token: null,
     });
     saveStoredSession({ token: data.token, expiresAt: data.expiresAt, user: data.user });

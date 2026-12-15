@@ -11,87 +11,72 @@ const Trust = ({ icon, text, tint }) => (
   </View>
 );
 
+// Sign-in: Google, or email and password. A first Google sign-in asks once for the mobile number (needed for delivery).
 export function LoginScreen({ navigation, route }) {
-  const { setPendingPhone, loginWithPassword, registerAccount, requestOtp } = useApp();
-  const [flow, setFlow] = useState('login'); // 'login' | 'otp' | 'register' | 'recovery'
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
-  const [fullName, setFullName] = useState('');
+  const {
+    user, signInWithGoogle, completeGoogleSignup, cancelGoogleSignup, pendingGoogleSignup, googleError,
+    loginWithPassword, registerAccount,
+  } = useApp();
+  const [emailMode, setEmailMode] = useState('signin'); // 'signin' | 'register'
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [phone, setPhone] = useState('');
+  const [fullName, setFullName] = useState('');
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const reason = route?.params?.reason;
+  const shownError = errorMsg || googleError;
 
-  const cleanPhone = identifier.replace(/\D/g, '').slice(-10);
+  // Signed in (for example just back from Google): leave the login screen.
+  React.useEffect(() => {
+    if (user && !pendingGoogleSignup) navigation.popTo('Main');
+  }, [user, pendingGoogleSignup, navigation]);
+
+  const cleanPhone = phone.replace(/\D/g, '').slice(-10);
   const validPhone = /^[6-9]\d{9}$/.test(cleanPhone);
-  const validIdentifier = validPhone || /^\S+@\S+\.\S+$/.test(identifier.trim());
+  const name = (fullName || pendingGoogleSignup?.fullName || '').trim();
 
-  const submitPasswordLogin = async () => {
+  const startGoogle = () => {
     setErrorMsg('');
-    setBusy(true);
     try {
-      await loginWithPassword({ identifier: identifier.trim(), password });
-      navigation.popTo('Main');
+      signInWithGoogle();
     } catch (err) {
-      setErrorMsg(err?.message || 'Sign-in failed.');
-    } finally {
-      setBusy(false);
+      setErrorMsg(err?.message || 'Google sign-in is not available.');
     }
   };
 
-  const submitRegister = async () => {
-    setErrorMsg('');
-    setBusy(true);
-    try {
-      await registerAccount({
-        phone: cleanPhone,
-        fullName: fullName.trim(),
-        email: email.trim() || undefined,
-        password,
-      });
-      navigation.popTo('Main');
-    } catch (err) {
-      setErrorMsg(err?.message || 'Registration failed.');
-    } finally {
-      setBusy(false);
-    }
-  };
+  const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const canSubmitEmail = !busy && validEmail && password.length >= 6
+    && (emailMode === 'signin' || (fullName.trim().length >= 2 && validPhone));
 
-  const submitOtpRequest = async (purpose) => {
+  const submitEmail = async () => {
     setErrorMsg('');
     setBusy(true);
     try {
-      const res = await requestOtp({ phone: cleanPhone, purpose });
-      if (purpose === 'recovery' && res?.isRegistered === false) {
-        setErrorMsg('No registered account was found for that mobile number.');
-        return;
+      if (emailMode === 'register') {
+        await registerAccount({ phone: cleanPhone, fullName: fullName.trim(), email: email.trim().toLowerCase(), password });
+      } else {
+        await loginWithPassword({ identifier: email.trim().toLowerCase(), password });
       }
-      setPendingPhone(`+91 ${cleanPhone}`);
-      navigation.navigate('Otp', {
-        phone: cleanPhone,
-        purpose,
-        stagingOtp: res.stagingOtp || null,
-        providerConfigured: Boolean(res.providerConfigured),
-      });
+      navigation.popTo('Main');
     } catch (err) {
-      setErrorMsg(err?.message || 'Could not request verification code.');
+      setErrorMsg(err?.message || (emailMode === 'register' ? 'Registration failed.' : 'Sign-in failed.'));
     } finally {
       setBusy(false);
     }
   };
 
-  const canSubmit = (() => {
-    if (busy) return false;
-    if (flow === 'login') return validIdentifier && password.length >= 6;
-    if (flow === 'register') return fullName.trim().length >= 2 && validPhone && password.length >= 6;
-    return validPhone;
-  })();
-
-  const handlePrimaryAction = () => {
-    if (flow === 'login') return void submitPasswordLogin();
-    if (flow === 'register') return void submitRegister();
-    if (flow === 'otp') return void submitOtpRequest('login');
-    return void submitOtpRequest('recovery');
+  const finishSignup = async () => {
+    setErrorMsg('');
+    setBusy(true);
+    try {
+      await completeGoogleSignup({ phone: cleanPhone, fullName: name });
+      navigation.popTo('Main');
+    } catch (err) {
+      setErrorMsg(err?.message || 'Could not create your account.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -102,7 +87,7 @@ export function LoginScreen({ navigation, route }) {
         <Text style={{ fontSize: 14, color: C.text2, marginTop: 2 }}>Verified pharmacies · Lucknow</Text>
       </View>
 
-      {reason ? (
+      {reason && !pendingGoogleSignup ? (
         <View style={s.reason}>
           <Icon name="lock-outline" size={18} color={C.primaryDark} />
           <Text style={{ flex: 1, marginLeft: 8, fontWeight: '600', fontSize: 13 }}>{reason}</Text>
@@ -110,96 +95,121 @@ export function LoginScreen({ navigation, route }) {
       ) : null}
 
       <View style={s.card}>
-        <View style={s.seg}>
-          {[
-            ['login', 'Password'],
-            ['otp', 'OTP'],
-            ['register', 'Register'],
-          ].map(([k, l]) => (
-            <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: flow === k }}
-              onPress={() => { setFlow(k); setErrorMsg(''); }} style={[s.segI, flow === k && s.segOn]}>
-              <Text style={{ fontWeight: '700', fontSize: 13, color: flow === k ? C.text : C.muted }}>{l}</Text>
-            </Pressable>
-          ))}
-        </View>
-
-        {flow === 'register' && (
+        {pendingGoogleSignup ? (
           <>
+            <Text style={{ fontSize: 18, fontWeight: '800' }}>One last step</Text>
+            <Text style={{ fontSize: 13, color: C.text2, marginTop: 4, marginBottom: 6 }}>
+              Signed in with Google as {pendingGoogleSignup.email}. Add your mobile number so the pharmacy and rider can reach you.
+            </Text>
+
             <Text style={s.lbl}>FULL NAME</Text>
             <View style={s.input}>
-              <TextInput value={fullName} onChangeText={setFullName} placeholder="Enter your full name"
+              <TextInput value={fullName || pendingGoogleSignup.fullName || ''} onChangeText={setFullName} placeholder="Enter your full name"
                 style={{ flex: 1, fontSize: 15, outlineStyle: 'none' }} placeholderTextColor={C.muted} />
             </View>
-          </>
-        )}
 
-        <Text style={s.lbl}>{flow === 'login' ? 'PHONE OR EMAIL' : '10-DIGIT MOBILE NUMBER'}</Text>
-        <View style={s.input}>
-          {flow !== 'login' && (
-            <>
+            <Text style={s.lbl}>10-DIGIT MOBILE NUMBER</Text>
+            <View style={s.input}>
               <Text style={{ fontWeight: '600', fontSize: 15 }}>+91</Text>
               <View style={s.divider} />
-            </>
-          )}
-          <TextInput
-            value={identifier}
-            onChangeText={(t) => setIdentifier(flow === 'login' ? t : t.replace(/\D/g, '').slice(0, 10))}
-            placeholder={flow === 'login' ? 'Phone number or email@example.com' : '10-digit mobile number'}
-            keyboardType={flow === 'login' ? 'default' : 'number-pad'}
-            autoCapitalize="none"
-            style={{ flex: 1, fontSize: 15, outlineStyle: 'none' }}
-            placeholderTextColor={C.muted}
-          />
-        </View>
+              <TextInput
+                value={phone}
+                onChangeText={(t) => setPhone(t.replace(/\D/g, '').slice(0, 10))}
+                placeholder="10-digit mobile number"
+                keyboardType="number-pad"
+                style={{ flex: 1, fontSize: 15, outlineStyle: 'none' }}
+                placeholderTextColor={C.muted}
+              />
+            </View>
 
-        {flow === 'register' && (
+            {shownError ? (
+              <View style={s.errBox}>
+                <Icon name="alert-circle-outline" size={16} color={C.errText} />
+                <Text style={{ flex: 1, fontSize: 12, color: C.errText, fontWeight: '600' }}>{shownError}</Text>
+              </View>
+            ) : null}
+
+            <Btn
+              title={busy ? 'Please wait…' : 'Create my account'}
+              icon="arrow-right"
+              disabled={busy || !validPhone || name.length < 2}
+              onPress={finishSignup}
+              style={{ height: 52 }}
+            />
+            <Pressable onPress={cancelGoogleSignup} style={{ alignItems: 'center', marginTop: 14 }}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: C.primaryDark }}>Use a different Google account</Text>
+            </Pressable>
+          </>
+        ) : (
           <>
-            <Text style={s.lbl}>EMAIL (OPTIONAL)</Text>
+            <Text style={{ fontSize: 18, fontWeight: '800', marginBottom: 4 }}>Log in or sign up</Text>
+            <Text style={{ fontSize: 13, color: C.text2, marginBottom: 16 }}>
+              New here? With Google, your {BRAND.brand.name} account is created the first time you sign in.
+            </Text>
+
+            <Btn title="Continue with Google" icon="google" onPress={startGoogle} style={{ height: 52 }} />
+
+            <Text style={{ textAlign: 'center', fontSize: 12, color: C.muted, marginVertical: 14 }}>or with your email</Text>
+
+            <View style={s.seg}>
+              {[
+                ['signin', 'Sign in'],
+                ['register', 'Create account'],
+              ].map(([k, l]) => (
+                <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: emailMode === k }}
+                  onPress={() => { setEmailMode(k); setErrorMsg(''); }} style={[s.segI, emailMode === k && s.segOn]}>
+                  <Text style={{ fontWeight: '700', fontSize: 13, color: emailMode === k ? C.text : C.muted }}>{l}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            {emailMode === 'register' && (
+              <>
+                <Text style={s.lbl}>FULL NAME</Text>
+                <View style={s.input}>
+                  <TextInput value={fullName} onChangeText={setFullName} placeholder="Enter your full name"
+                    style={{ flex: 1, fontSize: 15, outlineStyle: 'none' }} placeholderTextColor={C.muted} />
+                </View>
+                <Text style={s.lbl}>10-DIGIT MOBILE NUMBER</Text>
+                <View style={s.input}>
+                  <Text style={{ fontWeight: '600', fontSize: 15 }}>+91</Text>
+                  <View style={s.divider} />
+                  <TextInput value={phone} onChangeText={(t) => setPhone(t.replace(/\D/g, '').slice(0, 10))}
+                    placeholder="10-digit mobile number" keyboardType="number-pad"
+                    style={{ flex: 1, fontSize: 15, outlineStyle: 'none' }} placeholderTextColor={C.muted} />
+                </View>
+              </>
+            )}
+
+            <Text style={s.lbl}>EMAIL</Text>
             <View style={s.input}>
               <TextInput value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address"
                 autoCapitalize="none" style={{ flex: 1, fontSize: 15, outlineStyle: 'none' }} placeholderTextColor={C.muted} />
             </View>
-          </>
-        )}
 
-        {(flow === 'login' || flow === 'register') && (
-          <>
             <Text style={s.lbl}>PASSWORD (MIN 6 CHARS)</Text>
             <View style={s.input}>
               <TextInput value={password} onChangeText={setPassword} placeholder="Enter password" secureTextEntry
                 autoCapitalize="none" style={{ flex: 1, fontSize: 15, outlineStyle: 'none' }} placeholderTextColor={C.muted} />
             </View>
+
+            {shownError ? (
+              <View style={s.errBox}>
+                <Icon name="alert-circle-outline" size={16} color={C.errText} />
+                <Text style={{ flex: 1, fontSize: 12, color: C.errText, fontWeight: '600' }}>{shownError}</Text>
+              </View>
+            ) : null}
+
+            <Btn
+              title={busy ? 'Please wait…' : emailMode === 'register' ? 'Create customer account' : 'Sign in'}
+              icon="arrow-right"
+              variant="secondary"
+              disabled={!canSubmitEmail}
+              onPress={submitEmail}
+              style={{ height: 52 }}
+            />
           </>
         )}
-
-        {errorMsg ? (
-          <View style={s.errBox}>
-            <Icon name="alert-circle-outline" size={16} color={C.errText} />
-            <Text style={{ flex: 1, fontSize: 12, color: C.errText, fontWeight: '600' }}>{errorMsg}</Text>
-          </View>
-        ) : null}
-
-        <Btn
-          title={
-            busy ? 'Please wait…'
-              : flow === 'login' ? 'Sign in'
-                : flow === 'register' ? 'Create customer account'
-                  : flow === 'recovery' ? 'Send reset OTP'
-                    : BRAND.brand.disclaimers.demoSignInAction
-          }
-          icon="arrow-right"
-          disabled={!canSubmit}
-          onPress={handlePrimaryAction}
-          style={{ height: 52 }}
-        />
-
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 14 }}>
-          <Pressable onPress={() => { setFlow(flow === 'recovery' ? 'login' : 'recovery'); setErrorMsg(''); }}>
-            <Text style={{ fontSize: 12, fontWeight: '700', color: C.primaryDark }}>
-              {flow === 'recovery' ? 'Back to password login' : 'Forgot password?'}
-            </Text>
-          </Pressable>
-        </View>
       </View>
 
       <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
@@ -208,7 +218,7 @@ export function LoginScreen({ navigation, route }) {
         <Trust icon="cash" text="Cash on delivery & online" tint={C.teal50} />
       </View>
 
-      <Pressable accessibilityRole="button" onPress={() => navigation.popTo('Main')} style={s.browse}>
+      <Pressable accessibilityRole="button" onPress={() => { cancelGoogleSignup(); navigation.popTo('Main'); }} style={s.browse}>
         <Text style={{ fontWeight: '700', color: C.primaryDark }}>Continue browsing without logging in</Text>
       </Pressable>
     </ScrollView>

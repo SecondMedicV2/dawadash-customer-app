@@ -76,6 +76,23 @@ const hdr = {
   headerBackTitleVisible: false,
 };
 
+// Back from Google with no account yet (or with an error): show the login screen, which asks for the mobile number.
+function GoogleReturnRouter({ navigationRef }) {
+  const { pendingGoogleSignup, googleError } = useApp();
+  useEffect(() => {
+    if (!pendingGoogleSignup && !googleError) return undefined;
+    const go = () => {
+      if (!navigationRef.isReady()) return false;
+      if (navigationRef.getCurrentRoute()?.name !== 'Login') navigationRef.navigate('Login');
+      return true;
+    };
+    if (go()) return undefined;
+    const timer = setInterval(() => { if (go()) clearInterval(timer); }, 100);
+    return () => clearInterval(timer);
+  }, [pendingGoogleSignup, googleError, navigationRef]);
+  return null;
+}
+
 // Guests land on the catalog; Login/Otp open on top only when an action needs an account.
 function Root() {
   return (
@@ -163,6 +180,7 @@ export default function App() {
         <NavigationContainer ref={navigationRef} linking={linking}>
           <StatusBar style={BRAND.brand.theme.statusBarStyle} />
           <Root />
+          <GoogleReturnRouter navigationRef={navigationRef} />
           <ModalHost />
         </NavigationContainer>
       </AppProvider>

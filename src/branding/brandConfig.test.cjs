@@ -83,7 +83,7 @@ test('status bar appearance and remaining demo disclosures come from brand confi
   ]) {
     assert.ok(ACTIVE_BRAND_CONFIG.brand.disclaimers[disclaimer]);
   }
-  assert.match(auth, /BRAND\.brand\.disclaimers\.demoSignInAction/);
+  // demoSignInAction labelled the old mobile-number sign-in button; sign-in is Google only now.
   assert.match(auth, /BRAND\.brand\.disclaimers\.demoOtpTitle/);
   assert.match(auth, /BRAND\.brand\.disclaimers\.demoOtpAction/);
   assert.match(auth, /BRAND\.brand\.disclaimers\.demoOtpNotice/);
