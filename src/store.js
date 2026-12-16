@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Platform } from 'react-native';
 import { customerServices } from './services';
 import { registerCustomerPushToken } from './services/notifications';
@@ -97,6 +97,7 @@ export function AppProvider({ children, services = customerServices, api = custo
   const [knownMedicines, setKnownMedicines] = useState({});
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogError, setCatalogError] = useState(null);
+  const catalogRequestSeqRef = useRef(0);
 
   const [addresses, setAddresses] = useState([]);
   const [selectedAddressId, setSelectedAddressIdState] = useState(null);
@@ -316,16 +317,22 @@ export function AppProvider({ children, services = customerServices, api = custo
     void refreshNearbyRetailers(effectiveLocationQuery);
   }, [effectiveLocationQuery, refreshNearbyRetailers]);
 
-  // Fetch store-scoped medicine catalogue when active store changes
-  const refreshCatalog = useCallback(async () => {
+  // Fetch store-scoped medicine catalogue when active store or search query changes
+  const refreshCatalog = useCallback(async (query = '') => {
     if (!selectedRetailerId) {
       setMedicines([]);
       return;
     }
+    const seq = ++catalogRequestSeqRef.current;
+    const cleanQuery = String(query || '').trim();
     setCatalogLoading(true);
     setCatalogError(null);
     try {
-      const items = await api.getCatalogMedicines({ retailerId: selectedRetailerId });
+      const items = await api.getCatalogMedicines({
+        retailerId: selectedRetailerId,
+        ...(cleanQuery ? { q: cleanQuery } : {}),
+      });
+      if (seq !== catalogRequestSeqRef.current) return;
       setMedicines(items);
       setKnownMedicines((prev) => {
         const next = { ...prev };
@@ -338,10 +345,13 @@ export function AppProvider({ children, services = customerServices, api = custo
         return next;
       });
     } catch (err) {
+      if (seq !== catalogRequestSeqRef.current) return;
       setCatalogError(err?.message || 'Unable to load store inventory.');
       setMedicines([]);
     } finally {
-      setCatalogLoading(false);
+      if (seq === catalogRequestSeqRef.current) {
+        setCatalogLoading(false);
+      }
     }
   }, [api, selectedRetailerId]);
 

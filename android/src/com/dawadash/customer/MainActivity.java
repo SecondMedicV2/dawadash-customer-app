@@ -44,13 +44,13 @@ import java.util.List;
 
 /**
  * Thin native shell around the hosted DawaDash customer web app.
- * The app itself is loaded live from Firebase Hosting, so every web deploy
+ * The app itself is loaded live from the EC2 server (dawadash.secondmedic.com), so every web deploy
  * reaches installed APKs on next launch without reinstalling.
  */
 public class MainActivity extends Activity {
-    static final String APP_URL = "https://dawadash-customer.web.app/";
+    static final String APP_URL = "https://dawadash.secondmedic.com/";
     private static final List<String> APP_HOSTS = Arrays.asList(
-            "dawadash-customer.web.app", "dawadash-customer.firebaseapp.com");
+            "dawadash.secondmedic.com", "dawadash-customer.web.app", "dawadash-customer.firebaseapp.com");
 
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int REQ_CAMERA_PERMISSION = 1002;

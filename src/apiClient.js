@@ -3,7 +3,7 @@
 
 import { getSupabaseAccessToken } from './supabaseClient.js';
 
-export const DEFAULT_API_URL = 'https://dawadash-api.smv1.workers.dev';
+export const DEFAULT_API_URL = 'https://dawadash-api.secondmedic.com';
 const SESSION_STORAGE_KEY = 'dawadash_customer_session_v1';
 
 let memorySession = { token: null, expiresAt: null, user: null };
@@ -155,12 +155,14 @@ export const customerApi = {
     }
     return apiRequest(`${apiPrefix}/stores/nearby?${params.toString()}`, { token: null });
   },
-  getCatalogMedicines: async ({ retailerId, storeId, q, rxOnly }) => {
+  getCatalogMedicines: async ({ retailerId, storeId, q, rxOnly, limit, offset }) => {
     const targetStore = storeId || retailerId;
     if (!targetStore) return [];
     const params = new URLSearchParams();
     if (q) params.set('q', q);
     if (rxOnly !== undefined && rxOnly !== null) params.set('rx', String(Boolean(rxOnly)));
+    if (limit !== undefined && limit !== null) params.set('limit', String(limit));
+    if (offset !== undefined && offset !== null) params.set('offset', String(offset));
     const qs = params.toString();
     const data = await apiRequest(`${apiPrefix}/stores/${encodeURIComponent(targetStore)}/catalog${qs ? `?${qs}` : ''}`, { token: null });
     return (data.items || []).map((it) => mapOfferToMedicine({ ...it, storeId: targetStore, retailerId: targetStore, retailerName: data.store?.pharmacyName }));

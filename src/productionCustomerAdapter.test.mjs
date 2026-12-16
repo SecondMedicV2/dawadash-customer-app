@@ -313,3 +313,31 @@ test('production adapter: verifyRazorpayPayment calls backend verification and r
   assert.equal(result.order.paymentStatus, 'PAID');
 });
 
+test('customerApi.getCatalogMedicines forwards search query q and pagination params to /stores/:id/catalog', async () => {
+  const originalFetch = globalThis.fetch;
+  const requestedUrls = [];
+  globalThis.fetch = async (url) => {
+    requestedUrls.push(String(url));
+    return new Response(
+      JSON.stringify({
+        store: { pharmacyName: 'Seawoods Meds' },
+        items: [{ itemId: 'ITM_ZZZ', name: 'ZZZ TARGET MED', availableQuantity: 7, sellingPricePaise: 4000, mrpPaise: 5000 }],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  };
+  try {
+    const { customerApi } = await import('./apiClient.js');
+    const items = await customerApi.getCatalogMedicines({ retailerId: 'SW01', q: 'target', limit: 50, offset: 10 });
+    assert.equal(requestedUrls.length, 1);
+    assert.match(requestedUrls[0], /\/stores\/SW01\/catalog\?/);
+    assert.match(requestedUrls[0], /q=target/);
+    assert.match(requestedUrls[0], /limit=50/);
+    assert.match(requestedUrls[0], /offset=10/);
+    assert.equal(items.length, 1);
+    assert.equal(items[0].id, 'ITM_ZZZ');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+

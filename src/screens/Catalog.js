@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -170,13 +170,33 @@ export function CatalogScreen({ navigation }) {
     pickedPlace, selectSearchPlace, searchLocationPlaces, activeLocation,
     coords, gpsLookupPending, locationStatus, locationError,
     requestGpsLocation, retailers, selectedRetailer, selectRetailer, retailersLoading, retailersError,
-    medicines, catalogLoading, catalogError, lines, prescription,
+    medicines, catalogLoading, catalogError, refreshCatalog, lines, prescription,
   } = useApp();
   const [q, setQ] = useState('');
   const [f, setF] = useState(0);
   const [placeQuery, setPlaceQuery] = useState('');
   const [placeResults, setPlaceResults] = useState([]);
   const [searchingPlaces, setSearchingPlaces] = useState(false);
+  const lastCatalogQueryRef = useRef({ storeId: selectedRetailer?.id || null, q: '' });
+
+  useEffect(() => {
+    const storeId = selectedRetailer?.id || null;
+    const clean = q.trim();
+    if (!storeId) {
+      lastCatalogQueryRef.current = { storeId: null, q: '' };
+      return undefined;
+    }
+    if (lastCatalogQueryRef.current.storeId !== storeId) {
+      lastCatalogQueryRef.current = { storeId, q: '' };
+      if (!clean) return undefined;
+    }
+    if (clean === lastCatalogQueryRef.current.q) return undefined;
+    const timer = setTimeout(() => {
+      lastCatalogQueryRef.current = { storeId, q: clean };
+      void refreshCatalog(clean);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [q, selectedRetailer?.id, refreshCatalog]);
 
   useEffect(() => {
     const clean = placeQuery.trim();

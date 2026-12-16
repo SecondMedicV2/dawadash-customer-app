@@ -1,0 +1,79 @@
+name: Deploy customer app to EC2 (website + APK)
+
+# Customer app on the EC2 server (3.7.211.236, behind Cloudflare): website https://dawadash.secondmedic.com
+# (Nginx static site, made once with `sudo newsite dawadash.secondmedic.com static`) and the signed APK at
+# /download/DawaDash-Customer.apk. The APK (android/) is a thin shell that loads the website live, so every
+# push here reaches installed phones on their next start; only a change in android/ needs a new APK.
+# firebase-hosting-merge.yml keeps deploying the same build to dawadash-customer.web.app, which APKs older
+# than 1.3.0 still open. Remove it once those phones have the new APK.
+#
+# Needs secret EC2_SSH_KEY, variables EC2_HOST and EC2_KNOWN_HOSTS, and secrets CUSTOMER_KEYSTORE_B64 /
+# CUSTOMER_KEYSTORE_PASS (android/dawadash-release.keystore, the key the installed app was signed with).
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ec2-live
+  cancel-in-progress: false
+
+env:
+  # Public values only (they are in the built JavaScript anyway).
+  EXPO_PUBLIC_API_URL: https://dawadash-api.secondmedic.com
+  EXPO_PUBLIC_SUPABASE_URL: https://iexbtqcwogyceaqhkpry.supabase.co
+  EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_Dk-ZNKlsohGB_uR5pT5cQw_Vs9nRDCN
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: vars.EC2_HOST != ''
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+
+      - name: Build the website
+        run: |
+          npm run build:web
+          grep -rqF "dawadash-api.secondmedic.com" web-dist/_expo || { echo "The new API address is missing from the build"; exit 1; }
+          # Nginx serves files only (no single-page fallback), so each page address gets its own copy of
+          # index.html. Keep this list the same as the paths in src/navigationConfig.mjs.
+          for p in cart orders labs scanner refills profile login otp; do
+            mkdir -p "web-dist/$p" && cp web-dist/index.html "web-dist/$p/index.html"
+          done
+
+      - name: Build and sign the APK
+        env:
+          KEYSTORE_B64: ${{ secrets.CUSTOMER_KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.CUSTOMER_KEYSTORE_PASS }}
+        run: bash .github/scripts/build-webview-apk.sh android "$RUNNER_TEMP/DawaDash-Customer.apk"
+
+      - name: Publish website + APK to EC2
+        env:
+          EC2_HOST: ${{ vars.EC2_HOST }}
+          EC2_KNOWN_HOSTS: ${{ vars.EC2_KNOWN_HOSTS }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          mkdir -p web-dist/download
+          cp "$RUNNER_TEMP/DawaDash-Customer.apk" web-dist/download/DawaDash-Customer.apk
+          bash .github/scripts/ec2-static.sh dawadash.secondmedic.com web-dist /download/DawaDash-Customer.apk
+          rm -f ~/.ssh/ec2_deploy
+
+      - name: Keep the APK with this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: DawaDash-Customer-apk
+          path: ${{ runner.temp }}/DawaDash-Customer.apk
+          retention-days: 30
