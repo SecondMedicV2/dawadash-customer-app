@@ -241,6 +241,12 @@ public class MainActivity extends Activity {
                 if (("https".equals(scheme)) && APP_HOSTS.contains(uri.getHost())) {
                     return false; // stay inside the app
                 }
+                if ("http".equals(scheme) && APP_HOSTS.contains(uri.getHost())) {
+                    // Nginx answers /cart with a redirect to http://<host>/cart/ (it sits behind Cloudflare):
+                    // load our own pages over https instead of leaving the app.
+                    view.loadUrl(uri.buildUpon().scheme("https").build().toString());
+                    return true;
+                }
                 openExternally(uri);
                 return true;
             }

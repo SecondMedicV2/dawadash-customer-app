@@ -5,6 +5,9 @@
     <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover, user-scalable=no, maximum-scale=1" />
     <title>DawaDash — Fast Medicine Delivery</title>
+    <!-- The server sits behind Cloudflare without an automatic https upgrade, and Nginx redirects /cart to
+         http://.../cart/: move any plain-http visit to https (location, camera and login need it). -->
+    <script>if (location.protocol === 'http:' && !/^(localhost|127\.|10\.|192\.168\.)/.test(location.hostname)) location.replace('https:' + location.href.slice(5));</script>
     <meta name="theme-color" content="#00685F" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
