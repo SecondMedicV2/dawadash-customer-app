@@ -18,15 +18,31 @@ const MIME_TYPES = {
 };
 
 const server = http.createServer((req, res) => {
-  let reqPath = req.url.split('?')[0];
+  let reqPath;
+  try {
+    reqPath = decodeURIComponent(req.url.split('?')[0]);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('400 Bad Request');
+    return;
+  }
+
   if (reqPath === '/' || reqPath === '/download') {
     reqPath = '/download.html';
   }
 
-  const filePath = path.join(__dirname, reqPath);
+  const safeBase = path.resolve(__dirname);
+  const filePath = path.resolve(safeBase, '.' + (reqPath.startsWith('/') ? reqPath : '/' + reqPath));
+
+  // Block path traversal outside base directory
+  if (filePath !== safeBase && !filePath.startsWith(safeBase + path.sep)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('403 Forbidden');
+    return;
+  }
 
   if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
-    res.writeHead(404, { 'Content-Type': 'text/plain' });
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('404 Not Found');
     return;
   }
@@ -38,6 +54,10 @@ const server = http.createServer((req, res) => {
   const headers = {
     'Content-Type': contentType,
     'Content-Length': stat.size,
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com;",
   };
 
   if (ext === '.apk') {

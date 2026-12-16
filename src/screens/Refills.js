@@ -29,7 +29,7 @@ export function RefillsScreen({ navigation }) {
     }
     if (!requireLogin('Log in to request a refill.')) return;
     if (fulfillmentMode === 'store_delivery' && !selectedAddressId) {
-      notify('Delivery address required', 'Add or select a saved Lucknow address in Cart & Rx first.');
+      notify('Delivery address required', 'Add or select a saved delivery address in Cart & Rx first.');
       navigation.navigate('Main', { screen: 'Cart' });
       return;
     }

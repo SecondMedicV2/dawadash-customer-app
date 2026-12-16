@@ -93,7 +93,7 @@ export function createProductionCustomerAdapter({
       if (!orderId) throw new ApiError('Order ID is required to replace prescription.', 400, 'MISSING_ORDER_ID');
       const uploaded = await this.uploadPrescription(input);
       // Link prescription to order
-      await api.apiRequest?.(`/v1/orders/${encodeURIComponent(orderId)}/prescription`, {
+      await api.apiRequest?.(`/v2/orders/${encodeURIComponent(orderId)}/prescription`, {
         method: 'PATCH',
         body: { prescriptionId: uploaded.id },
       }).catch(() => {
@@ -108,7 +108,7 @@ export function createProductionCustomerAdapter({
         throw new ApiError('Cart must contain at least one item to place an order.', 400, 'EMPTY_CART');
       }
       if (!input.retailerId) {
-        throw new ApiError('A verified local pharmacy within 3 km must be selected.', 400, 'NO_RETAILER_SELECTED');
+        throw new ApiError('A verified local pharmacy within 5 km must be selected.', 400, 'NO_RETAILER_SELECTED');
       }
       if (!input.addressId && !input.deliveryAddress) {
         throw new ApiError('A confirmed customer delivery address is required.', 400, 'MISSING_DELIVERY_ADDRESS');

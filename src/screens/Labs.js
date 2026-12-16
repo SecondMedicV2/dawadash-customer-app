@@ -11,7 +11,7 @@ export function LabsScreen({ navigation }) {
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }}>
         <View>
           <Text style={{ fontSize: 24, fontWeight: '800' }}>Diagnostics & Lab Tests</Text>
-          <Text style={{ fontSize: 13, color: C.text2 }}>Verified NABL-certified home sample collection across Lucknow.</Text>
+          <Text style={{ fontSize: 13, color: C.text2 }}>Verified NABL-certified home sample collection near you.</Text>
         </View>
 
         <Card style={{ alignItems: 'center', padding: 24, gap: 12 }}>
@@ -21,7 +21,7 @@ export function LabsScreen({ navigation }) {
             Diagnostic Lab Bookings Launching Soon
           </Text>
           <T style={{ textAlign: 'center' }}>
-            We are onboarding certified diagnostic centers in Lucknow for live home sample collection. Verified pharmacy orders and delivery are active now.
+            We are onboarding certified diagnostic centers for live home sample collection. Verified pharmacy orders and delivery are active now.
           </T>
           <Btn
             title="Browse verified medicines"

@@ -31,6 +31,8 @@ Run lint and typecheck before declaring any task done.
 
 ## Building with EAS
 
+For this project's existing Android WebView shell, use `build-apk.ps1` with JDK 21 via `JAVA_HOME` and the existing release keystore. The shell loads the hosted customer website; rebuilding the APK does not publish local website changes. Increment the native manifest version code and keep its version name synchronized with `BuildInfo.java`.
+
 Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
 Docs: https://docs.expo.dev/eas/index.md
 

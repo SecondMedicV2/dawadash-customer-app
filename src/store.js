@@ -1,13 +1,27 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { Platform } from 'react-native';
-import { LOCALITIES } from './data';
+import { Linking, Platform } from 'react-native';
 import { customerServices } from './services';
+import { registerCustomerPushToken } from './services/notifications';
 import {
   clearStoredSession,
   customerApi,
   loadStoredSession,
   saveStoredSession,
 } from './apiClient';
+import {
+  formatAreaLabel,
+  reverseGeocodePlace,
+  searchPlaces,
+} from './locationService.mjs';
+import {
+  getSupabaseAccessToken,
+  signInWithEmailPassword,
+  signInWithGoogle as supabaseSignInWithGoogle,
+  signOutSupabase,
+  signUpWithEmailPassword,
+  subscribeToOrderChannel,
+  supabase,
+} from './supabaseClient';
 
 const Ctx = createContext(null);
 
@@ -17,10 +31,10 @@ function normalizeUser(user) {
   const formattedPhone = rawPhone.length === 10 ? `+91 ${rawPhone}` : (user.phone || '');
   return {
     ...user,
-    name: user.fullName || user.name || 'DawaDash Customer',
-    fullName: user.fullName || user.name || 'DawaDash Customer',
+    name: user.fullName || user.name || user.email || 'DawaDash Customer',
+    fullName: user.fullName || user.name || user.email || 'DawaDash Customer',
     phone: formattedPhone,
-    rawPhone: rawPhone || user.phone,
+    rawPhone: rawPhone || user.phone || '',
   };
 }
 
@@ -28,15 +42,15 @@ async function detectDeviceGps() {
   if (Platform.OS === 'web' || typeof navigator !== 'undefined') {
     const geo = typeof navigator !== 'undefined' ? navigator.geolocation : null;
     if (!geo || typeof geo.getCurrentPosition !== 'function') {
-      throw new Error('Location services are unavailable in this browser. Choose your Lucknow locality manually.');
+      throw new Error('Location services are unavailable in this browser. Search your area or pin code below.');
     }
     return new Promise((resolve, reject) => {
       geo.getCurrentPosition(
         (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
         (err) => {
           const msg = err?.code === 1
-            ? 'Location permission was denied. Select your locality manually below.'
-            : 'Unable to determine GPS position right now. Select your locality manually below.';
+            ? 'Location permission was denied. Search your area or pin code below.'
+            : 'Unable to determine GPS position right now. Search your area or pin code below.';
           reject(new Error(msg));
         },
         { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
@@ -47,7 +61,7 @@ async function detectDeviceGps() {
   const Location = await import('expo-location');
   const perm = await Location.requestForegroundPermissionsAsync();
   if (perm.status !== 'granted') {
-    throw new Error('Location permission was denied. Select your locality manually below.');
+    throw new Error('Location permission was denied. Search your area or pin code below.');
   }
   const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
   return { lat: pos.coords.latitude, lng: pos.coords.longitude };
@@ -56,22 +70,27 @@ async function detectDeviceGps() {
 export function AppProvider({ children, services = customerServices, api = customerApi }) {
   const [user, setUserState] = useState(() => normalizeUser(loadStoredSession().user));
   const [authReady, setAuthReady] = useState(false);
-  const [pendingPhone, setPendingPhone] = useState('');
   const [cart, setCart] = useState({});
   const [cartRetailerId, setCartRetailerId] = useState(null);
   const [prescription, setPrescription] = useState(null);
   const [orders, setOrders] = useState([]);
   const [labBookings, setLabBookings] = useState([]);
 
-  // Location & verified nearby store state
-  const [locality, setLocalityState] = useState(LOCALITIES[0]);
-  const [coords, setCoords] = useState(null); // null unless user grants real GPS
-  const [locationStatus, setLocationStatus] = useState('manual'); // 'manual' | 'requesting' | 'gps' | 'denied'
+  // Live areas & dynamic location state (sources: 1. saved address -> 2. GPS -> 3. search place -> 4. /v2/areas)
+  const [areas, setAreas] = useState([]);
+  const [areasLoading, setAreasLoading] = useState(true);
+  const [selectedArea, setSelectedArea] = useState(null);
+  const [pickedPlace, setPickedPlace] = useState(null);
+  const [coords, setCoords] = useState(null);
+  const [gpsPlaceLabel, setGpsPlaceLabel] = useState('');
+  const [gpsLookupPending, setGpsLookupPending] = useState(false);
+  const [locationStatus, setLocationStatus] = useState('idle'); // 'idle' | 'requesting' | 'gps' | 'denied'
   const [locationError, setLocationError] = useState(null);
+  const [browseOverride, setBrowseOverride] = useState(null); // null | 'gps' | 'search' | 'area'
 
   const [retailers, setRetailers] = useState([]);
   const [selectedRetailerId, setSelectedRetailerId] = useState(null);
-  const [retailersLoading, setRetailersLoading] = useState(true);
+  const [retailersLoading, setRetailersLoading] = useState(false);
   const [retailersError, setRetailersError] = useState(null);
 
   const [medicines, setMedicines] = useState([]);
@@ -80,7 +99,7 @@ export function AppProvider({ children, services = customerServices, api = custo
   const [catalogError, setCatalogError] = useState(null);
 
   const [addresses, setAddresses] = useState([]);
-  const [selectedAddressId, setSelectedAddressId] = useState(null);
+  const [selectedAddressId, setSelectedAddressIdState] = useState(null);
   const [paymentProviderConfigured, setPaymentProviderConfigured] = useState(false);
   const [notifications, setNotifications] = useState([]);
 
@@ -88,9 +107,40 @@ export function AppProvider({ children, services = customerServices, api = custo
     setUserState(normalizeUser(nextUser));
   }, []);
 
+  const setSelectedAddressId = useCallback((id) => {
+    setSelectedAddressIdState(id);
+    if (id) setBrowseOverride(null);
+  }, []);
+
   useEffect(() => {
     api.health?.().then((h) => setPaymentProviderConfigured(Boolean(h?.paymentProviderConfigured))).catch(() => undefined);
   }, [api]);
+
+  const refreshAreas = useCallback(async () => {
+    if (!api.getAreas) {
+      setAreasLoading(false);
+      return [];
+    }
+    setAreasLoading(true);
+    try {
+      const res = await api.getAreas();
+      const list = Array.isArray(res?.areas) ? res.areas : [];
+      setAreas(list);
+      setSelectedArea((prev) => {
+        if (prev && list.some((a) => a.name === prev.name && a.city === prev.city)) return prev;
+        return list[0] || null;
+      });
+      return list;
+    } catch {
+      return [];
+    } finally {
+      setAreasLoading(false);
+    }
+  }, [api]);
+
+  useEffect(() => {
+    void refreshAreas();
+  }, [refreshAreas]);
 
   const refreshCustomerData = useCallback(async () => {
     try {
@@ -101,7 +151,7 @@ export function AppProvider({ children, services = customerServices, api = custo
       ]);
       const list = addrRes.addresses || [];
       setAddresses(list);
-      setSelectedAddressId((prev) => {
+      setSelectedAddressIdState((prev) => {
         if (prev && list.some((a) => a.id === prev)) return prev;
         return (list.find((a) => a.isDefault) || list[0] || null)?.id || null;
       });
@@ -112,40 +162,67 @@ export function AppProvider({ children, services = customerServices, api = custo
     }
   }, [api]);
 
-  // Verify stored token on startup
-  useEffect(() => {
-    let active = true;
+  const syncAuthenticatedSession = useCallback(async () => {
     const stored = loadStoredSession();
-    if (!stored?.token) {
-      setAuthReady(true);
-      return undefined;
+    const supaToken = await getSupabaseAccessToken();
+    const token = supaToken || stored?.token;
+    if (!token) return false;
+
+    saveStoredSession({ token, expiresAt: stored?.expiresAt || null, user: stored?.user || null });
+    try {
+      const res = await api.me();
+      const normalized = normalizeUser(res.user);
+      setUserState(normalized);
+      saveStoredSession({ token, expiresAt: stored?.expiresAt || null, user: res.user });
+      void registerCustomerPushToken();
+      await refreshCustomerData();
+      return true;
+    } catch {
+      clearStoredSession();
+      setUserState(null);
+      return false;
     }
-    api.me()
-      .then((res) => {
-        if (!active) return;
-        const normalized = normalizeUser(res.user);
-        setUserState(normalized);
-        saveStoredSession({ ...stored, user: res.user });
-        return refreshCustomerData();
-      })
-      .catch(() => {
-        if (!active) return;
-        clearStoredSession();
-        setUserState(null);
-      })
-      .finally(() => {
-        if (active) setAuthReady(true);
-      });
-    return () => { active = false; };
   }, [api, refreshCustomerData]);
 
-  // Fetch nearby verified active pharmacies whenever location changes
+  // Verify stored Supabase session on startup and subscribe to OAuth sign-in events
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        await syncAuthenticatedSession();
+      } finally {
+        if (active) setAuthReady(true);
+      }
+    })();
+
+    const { data: authSub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN') {
+        void syncAuthenticatedSession();
+      } else if (event === 'SIGNED_OUT') {
+        clearStoredSession();
+        setUserState(null);
+      }
+    });
+
+    return () => {
+      active = false;
+      authSub?.subscription?.unsubscribe();
+    };
+  }, [syncAuthenticatedSession]);
+
+  // Fetch nearby verified active pharmacies whenever active coordinates change
   const refreshNearbyRetailers = useCallback(async (locationQuery) => {
+    if (!locationQuery || locationQuery.lat == null || locationQuery.lng == null) {
+      setRetailers([]);
+      setSelectedRetailerId(null);
+      setRetailersLoading(false);
+      return;
+    }
     setRetailersLoading(true);
     setRetailersError(null);
     try {
       const res = await api.getNearbyRetailers(locationQuery);
-      const list = res.retailers || [];
+      const list = res.retailers || res.stores || [];
       setRetailers(list);
       setSelectedRetailerId((prev) => {
         if (prev && list.some((r) => r.id === prev)) return prev;
@@ -165,15 +242,75 @@ export function AppProvider({ children, services = customerServices, api = custo
     [addresses, selectedAddressId],
   );
 
-  const effectiveLocationQuery = useMemo(() => {
-    if (selectedAddress?.latitude != null && selectedAddress?.longitude != null) {
-      return { lat: selectedAddress.latitude, lng: selectedAddress.longitude };
+  // Ordered resolution: 1. selected saved address -> 2. device GPS -> 3. search place -> 4. /v2/areas chip
+  const activeLocation = useMemo(() => {
+    const addrReady = selectedAddress?.latitude != null && selectedAddress?.longitude != null;
+    if (browseOverride === null && addrReady) {
+      return {
+        source: 'address',
+        lat: Number(selectedAddress.latitude),
+        lng: Number(selectedAddress.longitude),
+        label: [selectedAddress.locality, selectedAddress.city].filter(Boolean).join(', ') || selectedAddress.label || 'Saved address',
+        area: selectedAddress.locality || '',
+        city: selectedAddress.city || '',
+      };
     }
-    if (coords?.lat != null && coords?.lng != null) {
-      return { lat: coords.lat, lng: coords.lng };
+    if ((browseOverride === 'gps' || browseOverride === null) && coords?.lat != null && coords?.lng != null) {
+      return {
+        source: 'gps',
+        lat: coords.lat,
+        lng: coords.lng,
+        label: gpsLookupPending ? 'Finding your area…' : (gpsPlaceLabel || 'Your current location'),
+        area: '',
+        city: '',
+      };
     }
-    return { locality };
-  }, [selectedAddress, coords, locality]);
+    if ((browseOverride === 'search' || browseOverride === null) && pickedPlace?.lat != null && pickedPlace?.lng != null) {
+      return {
+        source: 'search',
+        lat: pickedPlace.lat,
+        lng: pickedPlace.lng,
+        label: pickedPlace.label,
+        area: pickedPlace.area || '',
+        city: pickedPlace.city || '',
+      };
+    }
+    if (selectedArea?.lat != null && selectedArea?.lng != null) {
+      return {
+        source: 'area',
+        lat: selectedArea.lat,
+        lng: selectedArea.lng,
+        label: formatAreaLabel(selectedArea),
+        area: selectedArea.name || '',
+        city: selectedArea.city || '',
+      };
+    }
+    if (addrReady) {
+      return {
+        source: 'address',
+        lat: Number(selectedAddress.latitude),
+        lng: Number(selectedAddress.longitude),
+        label: [selectedAddress.locality, selectedAddress.city].filter(Boolean).join(', ') || selectedAddress.label || 'Saved address',
+        area: selectedAddress.locality || '',
+        city: selectedAddress.city || '',
+      };
+    }
+    return {
+      source: 'none',
+      lat: null,
+      lng: null,
+      label: gpsLookupPending ? 'Finding your area…' : 'Choose your area',
+      area: '',
+      city: '',
+    };
+  }, [browseOverride, selectedAddress, coords, gpsLookupPending, gpsPlaceLabel, pickedPlace, selectedArea]);
+
+  const effectiveLocationQuery = useMemo(
+    () => (activeLocation.lat != null && activeLocation.lng != null
+      ? { lat: activeLocation.lat, lng: activeLocation.lng }
+      : null),
+    [activeLocation.lat, activeLocation.lng],
+  );
 
   useEffect(() => {
     void refreshNearbyRetailers(effectiveLocationQuery);
@@ -188,7 +325,7 @@ export function AppProvider({ children, services = customerServices, api = custo
     setCatalogLoading(true);
     setCatalogError(null);
     try {
-      const items = await api.getCatalogMedicines({ retailerId: selectedRetailerId, ...effectiveLocationQuery });
+      const items = await api.getCatalogMedicines({ retailerId: selectedRetailerId });
       setMedicines(items);
       setKnownMedicines((prev) => {
         const next = { ...prev };
@@ -206,33 +343,47 @@ export function AppProvider({ children, services = customerServices, api = custo
     } finally {
       setCatalogLoading(false);
     }
-  }, [api, selectedRetailerId, effectiveLocationQuery]);
+  }, [api, selectedRetailerId]);
 
   useEffect(() => {
     void refreshCatalog();
   }, [refreshCatalog]);
 
-  const setLocality = useCallback((place) => {
-    setCoords(null);
-    setLocationStatus('manual');
+  const selectLiveArea = useCallback((area) => {
     setLocationError(null);
-    setLocalityState(place);
+    setSelectedArea(area);
+    setBrowseOverride('area');
   }, []);
+
+  const selectSearchPlace = useCallback((place) => {
+    setLocationError(null);
+    setPickedPlace(place);
+    setBrowseOverride('search');
+  }, []);
+
+  const searchLocationPlaces = useCallback(async (query) => searchPlaces(query), []);
 
   const requestGpsLocation = useCallback(async () => {
     setLocationStatus('requesting');
     setLocationError(null);
+    setGpsLookupPending(true);
+    setGpsPlaceLabel('Finding your area…');
     try {
       const gps = await detectDeviceGps();
       setCoords(gps);
       setLocationStatus('gps');
-      return gps;
+      setBrowseOverride('gps');
+      const resolved = await reverseGeocodePlace(gps, { areas });
+      setGpsPlaceLabel(resolved.label);
+      return { ...gps, place: resolved };
     } catch (err) {
       setLocationStatus('denied');
       setLocationError(err?.message || 'Unable to read device GPS.');
       return null;
+    } finally {
+      setGpsLookupPending(false);
     }
-  }, []);
+  }, [areas]);
 
   const selectRetailer = useCallback((retailerId, { resetCart = false } = {}) => {
     if (resetCart) {
@@ -280,42 +431,46 @@ export function AppProvider({ children, services = customerServices, api = custo
     [retailers, cartRetailerId, selectedRetailerId],
   );
 
-  // Auth methods
-  const loginWithFirebase = useCallback(async (idToken) => {
-    const res = await api.loginWithFirebase(idToken);
-    setUserState(normalizeUser(res.user));
+  // Supabase Auth: Email + Password or Google ONLY (no mobile number)
+  const signInWithEmail = useCallback(async ({ email, password }) => {
+    const authData = await signInWithEmailPassword(email, password);
+    const token = authData?.session?.access_token || await getSupabaseAccessToken();
+    if (token) {
+      saveStoredSession({ token, expiresAt: authData?.session?.expires_at || null, user: null });
+    }
+    const me = await api.me();
+    saveStoredSession({ token, expiresAt: authData?.session?.expires_at || null, user: me.user });
+    setUserState(normalizeUser(me.user));
+    void registerCustomerPushToken();
     await refreshCustomerData();
-    return res.user;
+    return me.user;
   }, [api, refreshCustomerData]);
 
-  const loginWithPassword = useCallback(async ({ identifier, password }) => {
-    const res = await api.login({ identifier, password });
-    setUserState(normalizeUser(res.user));
+  const signUpWithEmail = useCallback(async ({ email, password, fullName }) => {
+    const authData = await signUpWithEmailPassword(email, password, fullName);
+    const token = authData?.session?.access_token;
+    if (!token) {
+      return { needsConfirmation: true };
+    }
+    saveStoredSession({ token, expiresAt: authData?.session?.expires_at || null, user: null });
+    if (fullName && String(fullName).trim().length >= 2) {
+      await api.updateMe({ fullName: String(fullName).trim(), email }).catch(() => {});
+    }
+    const me = await api.me();
+    saveStoredSession({ token, expiresAt: authData?.session?.expires_at || null, user: me.user });
+    setUserState(normalizeUser(me.user));
+    void registerCustomerPushToken();
     await refreshCustomerData();
-    return res.user;
+    return { user: me.user, needsConfirmation: false };
   }, [api, refreshCustomerData]);
 
-  const registerAccount = useCallback(async ({ phone, fullName, email, password }) => {
-    const res = await api.register({ phone, fullName, email, password });
-    setUserState(normalizeUser(res.user));
-    await refreshCustomerData();
-    return res.user;
-  }, [api, refreshCustomerData]);
-
-  const requestOtp = useCallback(async ({ phone, purpose = 'login' }) => {
-    return api.requestOtp({ phone, purpose });
-  }, [api]);
-
-  const verifyOtpCode = useCallback(async ({ phone, otp, purpose = 'login', fullName }) => {
-    const res = await api.verifyOtp({ phone, otp, purpose, fullName });
-    setUserState(normalizeUser(res.user));
-    await refreshCustomerData();
-    return res.user;
-  }, [api, refreshCustomerData]);
-
-  const recoverPassword = useCallback(async ({ phone, otp, newPassword }) => {
-    return api.recoverPassword({ phone, otp, newPassword });
-  }, [api]);
+  const signInWithGoogle = useCallback(async () => {
+    const data = await supabaseSignInWithGoogle();
+    if (Platform.OS !== 'web' && data?.url) {
+      await Linking.openURL(data.url);
+    }
+    return data;
+  }, []);
 
   const updateProfile = useCallback(async ({ fullName, email }) => {
     const res = await api.updateMe({ fullName, email });
@@ -327,26 +482,33 @@ export function AppProvider({ children, services = customerServices, api = custo
   }, [api]);
 
   const logout = useCallback(async () => {
-    await api.logout();
+    await signOutSupabase();
+    clearStoredSession();
     setUserState(null);
     setAddresses([]);
-    setSelectedAddressId(null);
+    setSelectedAddressIdState(null);
     setOrders([]);
-  }, [api]);
+  }, []);
 
-  // Addresses CRUD
+  // Addresses CRUD (sends map point: pin -> GPS -> area's point)
   const saveAddress = useCallback(async (payload, existingId = null) => {
+    const areaLat = pickedPlace?.lat ?? selectedArea?.lat ?? areas[0]?.lat ?? null;
+    const areaLng = pickedPlace?.lng ?? selectedArea?.lng ?? areas[0]?.lng ?? null;
     const res = existingId
       ? await api.updateAddress(existingId, payload)
       : await api.createAddress({
         ...payload,
-        latitude: payload.latitude ?? coords?.lat ?? null,
-        longitude: payload.longitude ?? coords?.lng ?? null,
+        latitude: payload.latitude ?? coords?.lat ?? areaLat,
+        longitude: payload.longitude ?? coords?.lng ?? areaLng,
       });
     await refreshCustomerData();
-    if (res?.id) setSelectedAddressId(res.id);
+    const createdId = res?.id || res?.address?.id;
+    if (createdId) {
+      setSelectedAddressIdState(createdId);
+      setBrowseOverride(null);
+    }
     return res;
-  }, [api, coords, refreshCustomerData]);
+  }, [api, coords, pickedPlace, selectedArea, areas, refreshCustomerData]);
 
   const removeAddress = useCallback(async (id) => {
     await api.deleteAddress(id);
@@ -483,32 +645,30 @@ export function AppProvider({ children, services = customerServices, api = custo
     return booking;
   }, [services]);
 
-  const subscribeOrderStatus = useCallback((orderId, onStatusChange) => {
-    if (typeof services?.subscribeOrderStatus === 'function') {
-      return services.subscribeOrderStatus(orderId, (update) => {
-        if (update?.status) {
+  const subscribeOrderStatus = useCallback((orderId, onStatusChange, onRiderLocation) => {
+    const unsubRealtime = subscribeToOrderChannel(orderId, {
+      onOrderEvent: (payload) => {
+        if (payload?.status || payload?.toStatus) {
+          const nextStatus = payload.status || payload.toStatus;
           setOrders((prev) =>
-            prev.map((o) => (o.id === orderId ? { ...o, status: update.status, updatedAt: update.updatedAt } : o))
+            prev.map((o) => (o.id === orderId ? { ...o, status: nextStatus, updatedAt: new Date().toISOString() } : o)),
           );
         }
-        if (typeof onStatusChange === 'function') onStatusChange(update);
-      });
-    }
-    return () => {};
-  }, [services]);
+        void refreshCustomerData();
+        if (typeof onStatusChange === 'function') onStatusChange(payload);
+      },
+      onRiderLocation,
+    });
+    return unsubRealtime;
+  }, [refreshCustomerData]);
 
   const value = {
     authReady,
     user,
     setUser,
-    pendingPhone,
-    setPendingPhone,
-    loginWithFirebase,
-    loginWithPassword,
-    registerAccount,
-    requestOtp,
-    verifyOtpCode,
-    recoverPassword,
+    signInWithEmail,
+    signUpWithEmail,
+    signInWithGoogle,
     updateProfile,
     logout,
     cart,
@@ -520,9 +680,19 @@ export function AppProvider({ children, services = customerServices, api = custo
     orders,
     setOrders,
     labBookings,
-    locality,
-    setLocality,
+    areas,
+    areasLoading,
+    refreshAreas,
+    selectedArea,
+    selectLiveArea,
+    pickedPlace,
+    selectSearchPlace,
+    searchLocationPlaces,
+    activeLocation,
+    activeLocationLabel: activeLocation.label,
     coords,
+    gpsPlaceLabel,
+    gpsLookupPending,
     locationStatus,
     locationError,
     requestGpsLocation,

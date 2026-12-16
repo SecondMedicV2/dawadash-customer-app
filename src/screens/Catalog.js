@@ -1,24 +1,23 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BRAND, C, shadow2 } from '../theme';
 import { Badge, Card, confirmAction, Icon, Stepper, T, Text, TextInput } from '../ui';
 import { useApp } from '../store';
-import { FILTERS, LOCALITIES } from '../data';
+import { FILTERS } from '../data';
 import { inrPaise } from '../apiClient';
+import { formatAreaLabel } from '../locationService.mjs';
 import { ANDROID_APP_DOWNLOAD_PATH, isWebOutsideAndroidApp } from '../appShell';
 
 const initials = (name = '') => name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase() || 'ME';
 
-/** App header: brand + 24x7 pill, active GPS or manual locality, account button. */
+/** App header: brand + 24x7 pill, active place name (never coordinates), account button. */
 export function Header() {
-  const { user, locality, coords } = useApp();
+  const { user, activeLocation, activeLocationLabel } = useApp();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
-  const areaLabel = coords
-    ? `GPS (${coords.lat.toFixed(3)}, ${coords.lng.toFixed(3)})`
-    : `${locality}, Lucknow`;
+  const isGps = activeLocation?.source === 'gps';
 
   return (
     <View style={[h.row, { paddingTop: Math.max(insets.top, 12) + 4 }]}>
@@ -28,8 +27,8 @@ export function Header() {
           <View style={h.pill}><Text style={{ fontSize: 10, fontWeight: '800', color: C.deep }}>24x7</Text></View>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
-          <Icon name={coords ? 'crosshairs-gps' : 'map-marker-outline'} size={14} color={C.primaryDark} />
-          <Text style={{ fontSize: 12, fontWeight: '600', color: C.text2 }} numberOfLines={1}>{areaLabel}</Text>
+          <Icon name={isGps ? 'crosshairs-gps' : 'map-marker-outline'} size={14} color={C.primaryDark} />
+          <Text style={{ fontSize: 12, fontWeight: '600', color: C.text2 }} numberOfLines={1}>{activeLocationLabel}</Text>
         </View>
       </View>
       {user ? (
@@ -167,12 +166,38 @@ const filterIcons = ['view-grid', 'prescription', 'heart-pulse', 'pill'];
 
 export function CatalogScreen({ navigation }) {
   const {
-    count, subtotalPaise, mrpTotalPaise, locality, setLocality, coords, locationStatus, locationError,
+    count, subtotalPaise, mrpTotalPaise, areas, areasLoading, selectedArea, selectLiveArea,
+    pickedPlace, selectSearchPlace, searchLocationPlaces, activeLocation,
+    coords, gpsLookupPending, locationStatus, locationError,
     requestGpsLocation, retailers, selectedRetailer, selectRetailer, retailersLoading, retailersError,
     medicines, catalogLoading, catalogError, lines, prescription,
   } = useApp();
   const [q, setQ] = useState('');
   const [f, setF] = useState(0);
+  const [placeQuery, setPlaceQuery] = useState('');
+  const [placeResults, setPlaceResults] = useState([]);
+  const [searchingPlaces, setSearchingPlaces] = useState(false);
+
+  useEffect(() => {
+    const clean = placeQuery.trim();
+    if (clean.length < 2) {
+      setPlaceResults([]);
+      setSearchingPlaces(false);
+      return undefined;
+    }
+    let active = true;
+    setSearchingPlaces(true);
+    const timer = setTimeout(() => {
+      searchLocationPlaces(clean)
+        .then((res) => { if (active) setPlaceResults(res); })
+        .catch(() => { if (active) setPlaceResults([]); })
+        .finally(() => { if (active) setSearchingPlaces(false); });
+    }, 280);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [placeQuery, searchLocationPlaces]);
 
   const handleSelectStore = (store) => {
     if (selectedRetailer?.id === store.id) return;
@@ -216,28 +241,76 @@ export function CatalogScreen({ navigation }) {
                 <Text style={{ fontSize: 13, fontWeight: '600', color: C.text2 }}>Delivery location</Text>
               </View>
               <Pressable accessibilityRole="button" onPress={requestGpsLocation} style={c.gpsBtn}>
-                <Icon name={locationStatus === 'requesting' ? 'timer-sand' : 'crosshairs-gps'} size={14} color={C.primaryDark} />
+                <Icon name={locationStatus === 'requesting' || gpsLookupPending ? 'timer-sand' : 'crosshairs-gps'} size={14} color={C.primaryDark} />
                 <Text style={{ fontSize: 12, fontWeight: '700', color: C.primaryDark }}>
-                  {locationStatus === 'requesting' ? 'Locating…' : coords ? 'Refresh GPS' : 'Use device GPS'}
+                  {gpsLookupPending || locationStatus === 'requesting'
+                    ? 'Finding your area…'
+                    : coords ? 'Refresh GPS' : 'Use device GPS'}
                 </Text>
               </Pressable>
             </View>
+
+            <View style={c.placeSearch}>
+              <Icon name="map-search-outline" size={18} color={C.primary} />
+              <TextInput
+                value={placeQuery}
+                onChangeText={setPlaceQuery}
+                placeholder="Search area, landmark or 6-digit pin code"
+                placeholderTextColor={C.muted}
+                style={{ flex: 1, fontSize: 13, outlineStyle: 'none', paddingVertical: 0 }}
+              />
+              {searchingPlaces ? <ActivityIndicator size="small" color={C.primary} /> : null}
+              {placeQuery ? (
+                <Pressable accessibilityLabel="Clear area search" onPress={() => { setPlaceQuery(''); setPlaceResults([]); }}>
+                  <Icon name="close-circle" size={18} color={C.muted} />
+                </Pressable>
+              ) : null}
+            </View>
+
+            {placeResults.length > 0 && (
+              <Card style={{ marginBottom: 12, padding: 6, gap: 4 }}>
+                {placeResults.map((place) => (
+                  <Pressable
+                    key={place.id}
+                    accessibilityRole="button"
+                    onPress={() => {
+                      selectSearchPlace(place);
+                      setPlaceQuery('');
+                      setPlaceResults([]);
+                    }}
+                    style={c.placeRow}
+                  >
+                    <Icon name="map-marker-outline" size={16} color={C.primaryDark} />
+                    <Text style={{ flex: 1, fontSize: 13, fontWeight: '600', color: C.text }} numberOfLines={2}>
+                      {place.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </Card>
+            )}
 
             {locationError ? (
               <Text style={{ fontSize: 11, color: C.warnText, marginBottom: 8 }}>{locationError}</Text>
             ) : null}
 
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 8 }} style={{ marginBottom: 14 }}>
-              {LOCALITIES.map((place) => {
-                const on = !coords && place === locality;
-                return (
-                  <Pressable key={place} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => setLocality(place)}
-                    style={[c.locality, on && { backgroundColor: C.primaryDark, borderColor: C.primaryDark }]}>
-                    <Text style={{ fontSize: 13, fontWeight: '700', color: on ? C.white : C.text2 }}>{place}</Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+            {areasLoading ? (
+              <View style={{ marginBottom: 12 }}><ActivityIndicator size="small" color={C.primary} /></View>
+            ) : areas.length > 0 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 8 }} style={{ marginBottom: 14 }}>
+                {areas.map((area) => {
+                  const label = formatAreaLabel(area);
+                  const on = activeLocation?.source === 'area'
+                    && selectedArea?.name === area.name
+                    && selectedArea?.city === area.city;
+                  return (
+                    <Pressable key={label} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => selectLiveArea(area)}
+                      style={[c.locality, on && { backgroundColor: C.primaryDark, borderColor: C.primaryDark }]}>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: on ? C.white : C.text2 }}>{label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            ) : null}
 
             {/* Nearby verified pharmacies */}
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
@@ -253,9 +326,9 @@ export function CatalogScreen({ navigation }) {
               </Card>
             ) : !retailersLoading && retailers.length === 0 ? (
               <Card style={{ marginBottom: 14 }}>
-                <Text style={{ fontSize: 14, fontWeight: '700' }}>No verified pharmacy within 3 km</Text>
+                <Text style={{ fontSize: 14, fontWeight: '700' }}>No verified pharmacy within 5 km</Text>
                 <Text style={{ fontSize: 12, color: C.text2, marginTop: 4 }}>
-                  No verified pharmacy with active uploaded stock is within 3 km of this location. Select another locality or check back shortly.
+                  No verified open pharmacy with active stock is within 5 km of this location. Search another area or pin code, or use device GPS.
                 </Text>
               </Card>
             ) : (
@@ -369,6 +442,8 @@ const c = StyleSheet.create({
   altToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 },
   substitute: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.teal50, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },
   gpsBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: C.teal50, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, borderWidth: 1, borderColor: C.mint },
+  placeSearch: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.white, borderRadius: 12, borderWidth: 1, borderColor: C.border, paddingHorizontal: 12, height: 44, marginBottom: 10 },
+  placeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingVertical: 8, borderRadius: 8 },
   locality: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: C.input, borderWidth: 1, borderColor: C.input },
   storeCard: { minWidth: 210, maxWidth: 260, backgroundColor: C.white, borderRadius: 16, borderWidth: 1.5, borderColor: C.border, padding: 12 },
   storeCardOn: { backgroundColor: C.primaryDark, borderColor: C.primaryDark },

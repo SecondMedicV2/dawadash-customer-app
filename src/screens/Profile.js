@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Badge, Btn, Card, confirmAction, Icon, notify, SectionTitle, Text, TextInput } from '../ui';
 import { useApp } from '../store';
-import { LOCALITIES } from '../data';
 import { inrPaise } from '../apiClient';
 import { BRAND, C, shadow2 } from '../theme';
 
@@ -33,7 +32,11 @@ function Row({ icon, title, sub, onPress, right }) {
 }
 
 export function ProfileScreen({ navigation }) {
-  const { user, orders, labBookings, locality, coords, requestGpsLocation, addresses, updateProfile, saveAddress, removeAddress, logout } = useApp();
+  const {
+    user, orders, labBookings, activeLocation, activeLocationLabel,
+    coords, pickedPlace, selectedArea, areas, requestGpsLocation,
+    addresses, updateProfile, saveAddress, removeAddress, logout,
+  } = useApp();
   const [editing, setEditing] = useState(false);
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [email, setEmail] = useState(user?.email || '');
@@ -42,9 +45,11 @@ export function ProfileScreen({ navigation }) {
   const [addingAddr, setAddingAddr] = useState(false);
   const [addrLabel, setAddrLabel] = useState('Home');
   const [addrLine, setAddrLine] = useState('');
-  const [addrLocality, setAddrLocality] = useState(locality || LOCALITIES[0]);
-  const [addrPincode, setAddrPincode] = useState('226001');
+  const [addrLocality, setAddrLocality] = useState(activeLocation?.area || '');
+  const [addrCity, setAddrCity] = useState(activeLocation?.city || '');
+  const [addrPincode, setAddrPincode] = useState('');
   const [pinnedCoords, setPinnedCoords] = useState(null);
+  const [pinnedPlaceLabel, setPinnedPlaceLabel] = useState('');
   const [savingAddr, setSavingAddr] = useState(false);
 
   if (!user) return null;
@@ -68,8 +73,13 @@ export function ProfileScreen({ navigation }) {
     try {
       const gps = await requestGpsLocation();
       if (gps) {
-        setPinnedCoords(gps);
-        notify('Map Pin Set', `Pinned to GPS: ${gps.lat.toFixed(4)}, ${gps.lng.toFixed(4)}`);
+        const label = gps.place?.label || 'Your current location';
+        setPinnedCoords({ lat: gps.lat, lng: gps.lng });
+        setPinnedPlaceLabel(label);
+        if (!addrLocality.trim() && gps.place?.area) setAddrLocality(gps.place.area);
+        if (!addrCity.trim() && gps.place?.city) setAddrCity(gps.place.city);
+        if (!addrPincode.trim() && gps.place?.pincode) setAddrPincode(gps.place.pincode);
+        notify('Location pinned', label);
       }
     } catch (err) {
       notify('Location Error', err?.message || 'Could not fetch device location.');
@@ -77,23 +87,35 @@ export function ProfileScreen({ navigation }) {
   };
 
   const handleCreateAddress = async () => {
+    const cleanLine = addrLine.trim();
+    const cleanLocality = addrLocality.trim();
+    const cleanCity = addrCity.trim();
+    const cleanPin = addrPincode.trim();
+    if (cleanLine.length < 4 || !cleanLocality || !cleanCity || !/^\d{6}$/.test(cleanPin)) {
+      notify('Incomplete address', 'Enter street address, area, city, and a 6-digit pin code.');
+      return;
+    }
+    const areaLat = pickedPlace?.lat ?? selectedArea?.lat ?? areas[0]?.lat ?? null;
+    const areaLng = pickedPlace?.lng ?? selectedArea?.lng ?? areas[0]?.lng ?? null;
     setSavingAddr(true);
     try {
       await saveAddress({
         label: addrLabel.trim() || 'Home',
-        addressLine: addrLine.trim(),
-        locality: addrLocality,
-        city: 'Lucknow',
-        pincode: addrPincode.trim(),
-        latitude: pinnedCoords?.lat || coords?.lat || null,
-        longitude: pinnedCoords?.lng || coords?.lng || null,
+        addressLine: cleanLine,
+        locality: cleanLocality,
+        city: cleanCity,
+        pincode: cleanPin,
+        latitude: pinnedCoords?.lat ?? coords?.lat ?? areaLat,
+        longitude: pinnedCoords?.lng ?? coords?.lng ?? areaLng,
         isDefault: addresses.length === 0,
       });
       setAddrLine('');
+      setAddrPincode('');
       setPinnedCoords(null);
+      setPinnedPlaceLabel('');
       setAddingAddr(false);
     } catch (err) {
-      notify('Address failed', err?.message || 'Check address fields and 6-digit pincode.');
+      notify('Address failed', err?.message || 'Check address fields and 6-digit pin code.');
     } finally {
       setSavingAddr(false);
     }
@@ -106,7 +128,7 @@ export function ProfileScreen({ navigation }) {
           <View style={s.avatar}><Text style={{ color: C.white, fontSize: 26, fontWeight: '800' }}>{initials(user.name)}</Text></View>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 22, fontWeight: '800' }}>{user.name}</Text>
-            <View style={s.line}><Icon name="phone-outline" size={14} color={C.text2} /><Text style={{ fontSize: 13, color: C.text2 }}>{user.phone}</Text></View>
+            {user.phone ? <View style={s.line}><Icon name="phone-outline" size={14} color={C.text2} /><Text style={{ fontSize: 13, color: C.text2 }}>{user.phone}</Text></View> : null}
             {user.email ? <View style={s.line}><Icon name="email-outline" size={14} color={C.text2} /><Text style={{ fontSize: 13, color: C.text2 }} numberOfLines={1}>{user.email}</Text></View> : null}
           </View>
           <Pressable onPress={() => { setFullName(user.fullName || user.name); setEmail(user.email || ''); setEditing((v) => !v); }}>
@@ -117,7 +139,7 @@ export function ProfileScreen({ navigation }) {
         {editing && (
           <View style={{ gap: 8, marginTop: 14, backgroundColor: C.white, padding: 12, borderRadius: 14 }}>
             <TextInput value={fullName} onChangeText={setFullName} placeholder="Full name" style={s.inp} placeholderTextColor={C.muted} />
-            <TextInput value={email} onChangeText={setEmail} placeholder="Email (optional)" keyboardType="email-address" autoCapitalize="none" style={s.inp} placeholderTextColor={C.muted} />
+            <TextInput value={email} onChangeText={setEmail} placeholder="Email" keyboardType="email-address" autoCapitalize="none" style={s.inp} placeholderTextColor={C.muted} />
             <Btn small title={savingProfile ? 'Saving…' : 'Save profile'} disabled={savingProfile} onPress={handleSaveProfile} />
           </View>
         )}
@@ -126,7 +148,7 @@ export function ProfileScreen({ navigation }) {
           <Icon name="map-marker-outline" size={18} color={C.primaryDark} />
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 10, fontWeight: '700', color: C.muted, letterSpacing: 0.6 }}>DISCOVERY AREA</Text>
-            <Text style={{ fontSize: 14, fontWeight: '600' }}>{locality}, Lucknow</Text>
+            <Text style={{ fontSize: 14, fontWeight: '600' }}>{activeLocationLabel}</Text>
           </View>
           <Text style={{ fontSize: 12, fontWeight: '700', color: C.primaryDark }}>Change</Text>
         </Pressable>
@@ -151,24 +173,18 @@ export function ProfileScreen({ navigation }) {
             <View style={{ gap: 8, paddingBottom: 10, borderBottomWidth: 1, borderColor: C.border }}>
               <TextInput value={addrLabel} onChangeText={setAddrLabel} placeholder="Label (Home / Office)" style={s.inp} placeholderTextColor={C.muted} />
               <TextInput value={addrLine} onChangeText={setAddrLine} placeholder="Full street address" style={s.inp} placeholderTextColor={C.muted} />
+              <TextInput value={addrLocality} onChangeText={setAddrLocality} placeholder="Area / Locality" style={s.inp} placeholderTextColor={C.muted} />
+              <TextInput value={addrCity} onChangeText={setAddrCity} placeholder="City" style={s.inp} placeholderTextColor={C.muted} />
+              <TextInput value={addrPincode} onChangeText={(t) => setAddrPincode(t.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit pin code" keyboardType="number-pad" style={s.inp} placeholderTextColor={C.muted} />
               <Pressable
                 onPress={handlePinLocation}
                 style={[s.locChip, { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginVertical: 2, backgroundColor: pinnedCoords ? C.primaryBg : C.card }]}
               >
                 <Icon name={pinnedCoords ? 'crosshairs-gps' : 'map-marker-radius-outline'} size={14} color={C.primaryDark} />
                 <Text style={{ fontSize: 11, fontWeight: '700', color: C.primaryDark }}>
-                  {pinnedCoords ? `📍 Pinned (${pinnedCoords.lat.toFixed(4)}, ${pinnedCoords.lng.toFixed(4)})` : '📍 Pin delivery location (GPS)'}
+                  {pinnedCoords ? `Pinned: ${pinnedPlaceLabel || 'Current location'}` : 'Pin delivery location (GPS)'}
                 </Text>
               </Pressable>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                {LOCALITIES.map((loc) => (
-                  <Pressable key={loc} onPress={() => setAddrLocality(loc)}
-                    style={[s.locChip, addrLocality === loc && { backgroundColor: C.primaryDark, borderColor: C.primaryDark }]}>
-                    <Text style={{ fontSize: 11, fontWeight: '700', color: addrLocality === loc ? C.white : C.text2 }}>{loc}</Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-              <TextInput value={addrPincode} onChangeText={(t) => setAddrPincode(t.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit pincode" keyboardType="number-pad" style={s.inp} placeholderTextColor={C.muted} />
               <Btn small title={savingAddr ? 'Saving…' : 'Save address'} disabled={savingAddr} onPress={handleCreateAddress} />
             </View>
           )}
@@ -179,7 +195,9 @@ export function ProfileScreen({ navigation }) {
                   <Text style={{ fontSize: 14, fontWeight: '700' }}>{addr.label}</Text>
                   {addr.isDefault ? <Badge text="Default" tone="ok" /> : null}
                 </View>
-                <Text style={{ fontSize: 12, color: C.text2, marginTop: 2 }}>{addr.addressLine}, {addr.locality} - {addr.pincode}</Text>
+                <Text style={{ fontSize: 12, color: C.text2, marginTop: 2 }}>
+                  {addr.addressLine}, {addr.locality}{addr.city ? `, ${addr.city}` : ''} - {addr.pincode}
+                </Text>
               </View>
               {!addr.isDefault && (
                 <Pressable onPress={() => saveAddress({ isDefault: true }, addr.id)} style={{ padding: 6 }}>
@@ -208,7 +226,7 @@ export function ProfileScreen({ navigation }) {
       </View>
 
       <Btn title={`Log out of ${BRAND.brand.name}`} icon="logout" variant="danger"
-        onPress={() => confirmAction('Log out?', `Signed in as ${user.phone}.`, 'Log out', () => { logout(); navigation.popTo('Main'); })} />
+        onPress={() => confirmAction('Log out?', `Signed in as ${user.email || user.phone || user.name}.`, 'Log out', () => { logout(); navigation.popTo('Main'); })} />
     </ScrollView>
   );
 }

@@ -236,6 +236,7 @@ let activeStore = {
 };
 
 let basketRevision = 0;
+const esc = str => (str === null || str === undefined ? '' : String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
 const money = value => '₹' + Number(value).toLocaleString('en-IN', {
   minimumFractionDigits: Number.isInteger(Number(value)) ? 0 : 2,
   maximumFractionDigits: 2
@@ -265,28 +266,28 @@ function renderProducts() {
     const isOutOfStock = p.isOutOfStock || (storeOffer && storeOffer.stock <= 0);
 
     return `<article class="product-card" style="${isOutOfStock ? 'opacity:0.85;border:1px dashed #cbd5e1;' : ''}">
-      <div class="product-visual ${p.tone}">
-        ${p.badge ? `<span class="product-badge">${p.badge}</span>` : ''}
-        <div class="product-pack ${p.pack}">
-          <span class="pack-label">${p.id === 'dolo' ? 'DOLO 650' : p.id === 'vitc' ? 'C + ZINC' : p.id === 'd3' ? 'D3 60K' : p.id === 'gluco' ? 'GLUCON-D' : p.id === 'cetirizine' ? 'CETIRIZINE' : p.id === 'ors' ? 'ELECTRAL' : p.id === 'calcium' ? 'SHELCAL' : p.id === 'azithral' ? 'AZITHRAL' : 'SUGAR FREE'}<small>${p.brand.split(' ')[0]}</small></span>
+      <div class="product-visual ${esc(p.tone)}">
+        ${p.badge ? `<span class="product-badge">${esc(p.badge)}</span>` : ''}
+        <div class="product-pack ${esc(p.pack)}">
+          <span class="pack-label">${p.id === 'dolo' ? 'DOLO 650' : p.id === 'vitc' ? 'C + ZINC' : p.id === 'd3' ? 'D3 60K' : p.id === 'gluco' ? 'GLUCON-D' : p.id === 'cetirizine' ? 'CETIRIZINE' : p.id === 'ors' ? 'ELECTRAL' : p.id === 'calcium' ? 'SHELCAL' : p.id === 'azithral' ? 'AZITHRAL' : 'SUGAR FREE'}<small>${esc(p.brand.split(' ')[0])}</small></span>
         </div>
       </div>
       <div class="product-info">
         <div class="product-meta">
-          <span>${p.brand}</span>
+          <span>${esc(p.brand)}</span>
           ${isOutOfStock ? '<span style="background:#fee2e2;color:#b91c1c;font-size:9px;font-weight:700;padding:2px 6px;border-radius:8px;">Out of Stock</span>' : (p.rx ? '<span class="rx-badge">Rx may be needed</span>' : '')}
         </div>
-        <h3>${p.name}</h3>
-        <p>${p.detail}</p>
+        <h3>${esc(p.name)}</h3>
+        <p>${esc(p.detail)}</p>
         <div class="product-offers-link">
-          <button class="compare-btn" data-compare="${p.id}" aria-label="Compare pharmacy offers for ${p.name}">
+          <button class="compare-btn" data-compare="${esc(p.id)}" aria-label="Compare pharmacy offers for ${esc(p.name)}">
             <span class="material-symbols-rounded">storefront</span> Compare ${p.offers ? p.offers.length : 1} stores
           </button>
         </div>
         <div class="product-bottom">
           <span>
             <span class="product-price">${money(p.price)} <del>${money(p.mrp)}</del></span>
-            <small class="product-unit">${p.unit} · ${discount}% off</small>
+            <small class="product-unit">${esc(p.unit)} · ${discount}% off</small>
           </span>
           ${isOutOfStock ? `
             <button style="background:#f1f5f9;color:#94a3b8;border:1px solid #cbd5e1;padding:6px 12px;border-radius:20px;font-size:11px;font-weight:700;cursor:not-allowed;" disabled>
@@ -294,12 +295,12 @@ function renderProducts() {
             </button>
           ` : count ? `
             <span class="stepper">
-              <button data-dec="${p.id}" aria-label="Remove one ${p.name}">−</button>
+              <button data-dec="${esc(p.id)}" aria-label="Remove one ${esc(p.name)}">−</button>
               <strong>${count}</strong>
-              <button data-inc="${p.id}" aria-label="Add one ${p.name}">+</button>
+              <button data-inc="${esc(p.id)}" aria-label="Add one ${esc(p.name)}">+</button>
             </span>
           ` : `
-            <button class="add-button" data-add="${p.id}">
+            <button class="add-button" data-add="${esc(p.id)}">
               <span class="material-symbols-rounded">add</span> Add
             </button>
           `}

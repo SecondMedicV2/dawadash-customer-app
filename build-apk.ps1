@@ -4,7 +4,7 @@ $ErrorActionPreference = "Continue"
 $AndroidSdk = "C:\Users\DELL\AppData\Local\Android\Sdk"
 $BuildTools = "$AndroidSdk\build-tools\35.0.0"
 $AndroidJar = "$AndroidSdk\platforms\android-35\android.jar"
-$JdkBin = "C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot\bin"
+$JdkBin = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME "bin" } else { "C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot\bin" }
 
 $aapt2 = "$BuildTools\aapt2.exe"
 $d8 = "$BuildTools\d8.bat"

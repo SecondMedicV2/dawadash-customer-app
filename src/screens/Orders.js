@@ -74,18 +74,46 @@ function LiveTrackingPanel({ order, fetchOrderTracking }) {
     }
   }, [fetchOrderTracking, order.id]);
 
+  // Subscribe to private Realtime channel order:{id} for instant milestone & rider GPS broadcasts
+  const { subscribeOrderStatus } = useApp();
   useEffect(() => {
     void loadTracking();
-    const timer = setInterval(() => { void loadTracking(); }, 20000);
-    return () => clearInterval(timer);
-  }, [loadTracking]);
+    const unsub = subscribeOrderStatus(
+      order.id,
+      () => { void loadTracking(); },
+      (locPayload) => {
+        if (Number.isFinite(Number(locPayload?.latitude)) && Number.isFinite(Number(locPayload?.longitude))) {
+          setTracking((prev) => ({
+            ...(prev || {}),
+            trackingActive: true,
+            latestLocation: {
+              latitude: Number(locPayload.latitude),
+              longitude: Number(locPayload.longitude),
+              capturedAt: locPayload.capturedAt || new Date().toISOString(),
+              accuracyMeters: locPayload.accuracyMeters ?? null,
+              ageSeconds: 0,
+              isStale: false,
+            },
+          }));
+        }
+      },
+    );
+    const timer = setInterval(() => { void loadTracking(); }, 25000);
+    return () => {
+      unsub();
+      clearInterval(timer);
+    };
+  }, [loadTracking, order.id, subscribeOrderStatus]);
 
   const loc = tracking?.latestLocation;
-  const osmUrl = loc
-    ? `https://www.openstreetmap.org/?mlat=${loc.latitude}&mlon=${loc.longitude}#map=16/${loc.latitude}/${loc.longitude}`
+  const googleMapsUrl = loc
+    ? `https://www.google.com/maps/search/?api=1&query=${loc.latitude},${loc.longitude}`
     : null;
-  const osmEmbed = loc
-    ? `https://www.openstreetmap.org/export/embed.html?bbox=${loc.longitude - 0.008},${loc.latitude - 0.006},${loc.longitude + 0.008},${loc.latitude + 0.006}&layer=mapnik&marker=${loc.latitude},${loc.longitude}`
+  const googleMapsApiKey = (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY) || '';
+  const googleMapsEmbed = loc
+    ? (googleMapsApiKey && !googleMapsApiKey.includes('PLACEHOLDER')
+        ? `https://www.google.com/maps/embed/v1/place?key=${encodeURIComponent(googleMapsApiKey)}&q=${loc.latitude},${loc.longitude}&zoom=16`
+        : `https://maps.google.com/maps?q=${loc.latitude},${loc.longitude}&z=16&output=embed`)
     : null;
 
   const callPhone = (phone, label) => {
@@ -124,20 +152,20 @@ function LiveTrackingPanel({ order, fetchOrderTracking }) {
             </Text>
           </View>
           <Text style={{ fontSize: 12, color: C.text2 }}>
-            Coordinates: {loc.latitude.toFixed(5)}, {loc.longitude.toFixed(5)} · Refreshes every 20s
+            Rider's live position is on the map · Refreshes every 20s
           </Text>
-          {Platform.OS === 'web' && osmEmbed ? (
+          {Platform.OS === 'web' && googleMapsEmbed ? (
             <View style={{ height: 190, borderRadius: 10, overflow: 'hidden', borderWidth: 1, borderColor: C.border }}>
               {React.createElement('iframe', {
-                title: `Rider location for ${order.orderNumber}`,
-                src: osmEmbed,
+                title: `Google Maps rider location for ${order.orderNumber}`,
+                src: googleMapsEmbed,
                 style: { width: '100%', height: '100%', border: '0' },
                 loading: 'lazy',
               })}
             </View>
           ) : null}
-          {osmUrl ? (
-            <Btn small variant="outline" title="Open Live Pin on Map" icon="open-in-new" onPress={() => Linking.openURL(osmUrl).catch(() => notify('Live coordinates', `${loc.latitude}, ${loc.longitude}`))} />
+          {googleMapsUrl ? (
+            <Btn small variant="outline" title="Open in Google Maps" icon="open-in-new" onPress={() => Linking.openURL(googleMapsUrl).catch(() => notify('Live tracking', "Rider's live position is on the map."))} />
           ) : null}
         </View>
       ) : (
