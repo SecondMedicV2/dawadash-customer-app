@@ -165,7 +165,7 @@ function LiveTrackingPanel({ order, fetchOrderTracking }) {
             </View>
           ) : null}
           {googleMapsUrl ? (
-            <Btn small variant="outline" title="Open in Google Maps" icon="open-in-new" onPress={() => Linking.openURL(googleMapsUrl).catch(() => notify('Live tracking', "Rider's live position is on the map."))} />
+            <Btn small variant="secondary" title="Open in Google Maps" icon="open-in-new" onPress={() => Linking.openURL(googleMapsUrl).catch(() => notify('Live tracking', "Rider's live position is on the map."))} />
           ) : null}
         </View>
       ) : (

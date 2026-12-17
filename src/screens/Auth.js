@@ -203,7 +203,7 @@ export function LoginScreen({ navigation, route }) {
         <Btn
           title="Continue with Google"
           icon="google"
-          variant="outline"
+          variant="secondary"
           disabled={busy}
           onPress={() => { void handleGoogle(); }}
           style={{ height: 48 }}

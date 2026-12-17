@@ -139,12 +139,14 @@ export function BrandMark({ size = 72, iconSize = 34 }) {
 }
 
 export function Btn({ title, onPress, icon, variant = 'primary', disabled, style, small }) {
-  const tone = {
+  const tones = {
     primary: [s.btnP, C.white],
     secondary: [s.btnS, C.primaryDark],
+    outline: [s.btnS, C.primaryDark],
     soft: [s.btnSoft, C.primaryDark],
     danger: [s.btnDanger, C.errText],
-  }[variant];
+  };
+  const tone = tones[variant] || tones.primary;
   return (
     <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled}
       style={({ pressed }) => [s.btn, small && s.btnSm, tone[0], pressed && { transform: [{ scale: 0.98 }] }, disabled && { opacity: 0.5 }, style]}>
