@@ -1,0 +1,63 @@
+buildscript {
+    repositories { google(); mavenCentral() }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.13.0'
+        // Reads google-services.json (Firebase project dawadash-customer) into the app's resources.
+        classpath 'com.google.gms:google-services:4.4.4'
+    }
+}
+
+apply plugin: 'com.android.application'
+apply plugin: 'com.google.gms.google-services'
+
+android {
+    namespace 'com.dawadash.customer'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.dawadash.customer'
+        minSdk 26
+        targetSdk 35
+        versionCode 11
+        versionName '1.4.0'
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDirs = ['src']
+            res.srcDirs = ['res']
+            assets.srcDirs = ['assets']
+        }
+    }
+
+    signingConfigs {
+        release {
+            storeFile file(System.getenv('KEYSTORE_FILE') ?: 'dawadash-release.keystore')
+            storePassword System.getenv('KEYSTORE_PASS')
+            keyAlias 'dawadash'
+            keyPassword System.getenv('KEY_PASS') ?: System.getenv('KEYSTORE_PASS')
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation 'com.google.firebase:firebase-messaging:25.0.1'
+}

@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { Linking, Platform } from 'react-native';
 import { customerServices } from './services';
 import { registerCustomerPushToken } from './services/notifications';
+import { onPush, pushToken, startPush } from './push';
 import {
   clearStoredSession,
   customerApi,
@@ -492,13 +493,17 @@ export function AppProvider({ children, services = customerServices, api = custo
   }, [api]);
 
   const logout = useCallback(async () => {
+    const fcmToken = pushToken();
+    if (fcmToken && api?.unregisterDeviceToken) {
+      await api.unregisterDeviceToken({ fcmToken }).catch(() => undefined);
+    }
     await signOutSupabase();
     clearStoredSession();
     setUserState(null);
     setAddresses([]);
     setSelectedAddressIdState(null);
     setOrders([]);
-  }, []);
+  }, [api]);
 
   // Addresses CRUD (sends map point: pin -> GPS -> area's point)
   const saveAddress = useCallback(async (payload, existingId = null) => {
@@ -671,6 +676,20 @@ export function AppProvider({ children, services = customerServices, api = custo
     });
     return unsubRealtime;
   }, [refreshCustomerData]);
+
+  // Android shell push registration (window.DawaDashNative): register token on sign-in and token refresh.
+  const userId = user?.id || null;
+  useEffect(() => {
+    if (!userId || !api?.registerDeviceToken) return undefined;
+    const stopToken = startPush((fcmToken) =>
+      api.registerDeviceToken({ fcmToken, platform: 'android', appKind: 'customer' }),
+    );
+    const stopPush = onPush(() => { void refreshCustomerData(); });
+    return () => {
+      stopToken();
+      stopPush();
+    };
+  }, [userId, api, refreshCustomerData]);
 
   const value = {
     authReady,

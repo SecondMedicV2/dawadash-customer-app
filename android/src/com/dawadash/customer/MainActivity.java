@@ -23,6 +23,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
+import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -37,6 +38,8 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import com.google.firebase.messaging.FirebaseMessaging;
+import org.json.JSONObject;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -55,6 +58,7 @@ public class MainActivity extends Activity {
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int REQ_CAMERA_PERMISSION = 1002;
     private static final int REQ_LOCATION_PERMISSION = 1003;
+    private static final int REQ_NOTIFICATION_PERMISSION = 1004;
     private static final int BG = 0xFFF8FAFC;
     private static final int PRIMARY = 0xFF0D9488;
     private static final int TEXT = 0xFF0F172A;
@@ -72,6 +76,8 @@ public class MainActivity extends Activity {
     private GeolocationPermissions.Callback pendingGeoCallback;
     private Uri cameraOutputUri;
     private File cameraOutputFile;
+    /** A tapped notification's data, kept until the web app asks for it (it may still be loading). */
+    private volatile JSONObject pendingPushOpen;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -99,11 +105,88 @@ public class MainActivity extends Activity {
         setContentView(root);
         applySystemBars(root);
         setupWebView();
+        webView.addJavascriptInterface(new NativeBridge(), "DawaDashNative");
+        startPush(getIntent());
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
         } else {
             loadApp();
+        }
+    }
+
+    // ---------- Push notifications ----------
+
+    private void startPush(Intent launch) {
+        Push.ensureChannel(this);
+        pendingPushOpen = Push.dataFrom(launch);
+        Push.listener = new Push.Listener() {
+            @Override public void onToken(String token) { sendToWeb("dawadash:push-token", JSONObject.quote(token)); }
+            @Override public void onMessage(JSONObject data) { sendToWeb("dawadash:push", data.toString()); }
+        };
+        try {
+            FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
+                if (task.isSuccessful() && task.getResult() != null) {
+                    String token = task.getResult();
+                    if (!token.equals(Push.token(this))) {
+                        Push.saveToken(this, token);
+                        sendToWeb("dawadash:push-token", JSONObject.quote(token));
+                    }
+                }
+            });
+        } catch (Exception ignored) {
+            // No Google Play services on this phone: the app works, without notifications.
+        }
+    }
+
+    private void askNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATION_PERMISSION);
+        }
+    }
+
+    private void sendToWeb(String event, String detailJson) {
+        runOnUiThread(() -> {
+            if (webView == null) return;
+            webView.evaluateJavascript("window.dispatchEvent(new CustomEvent(" + JSONObject.quote(event) + ", {detail: " + detailJson + "}))", null);
+        });
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        JSONObject data = Push.dataFrom(intent);
+        if (data != null) {
+            pendingPushOpen = data;
+            sendToWeb("dawadash:push-open", data.toString());
+        }
+    }
+
+    /** Methods the web app can call (window.DawaDashNative). */
+    private class NativeBridge {
+        @JavascriptInterface
+        public String getPushToken() {
+            return Push.token(MainActivity.this);
+        }
+
+        /** The tapped notification that opened the app (JSON), once; "" when none. */
+        @JavascriptInterface
+        public String getLaunchPush() {
+            JSONObject d = pendingPushOpen;
+            pendingPushOpen = null;
+            return d == null ? "" : d.toString();
+        }
+
+        /** Asks for permission to show notifications (Android 13 and later); call it after sign-in. */
+        @JavascriptInterface
+        public void requestPushPermission() {
+            runOnUiThread(MainActivity.this::askNotificationPermission);
+        }
+
+        @JavascriptInterface
+        public boolean pushPermissionGranted() {
+            return Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
         }
     }
 
@@ -518,6 +601,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        Push.listener = null;
         if (webView != null) webView.destroy();
         super.onDestroy();
     }

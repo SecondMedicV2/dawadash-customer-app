@@ -57,8 +57,26 @@ jobs:
       - name: Build and sign the APK
         env:
           KEYSTORE_B64: ${{ secrets.CUSTOMER_KEYSTORE_B64 }}
+          KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
           KEYSTORE_PASS: ${{ secrets.CUSTOMER_KEYSTORE_PASS }}
-        run: bash .github/scripts/build-webview-apk.sh android "$RUNNER_TEMP/DawaDash-Customer.apk"
+        run: |
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$KEYSTORE_FILE"
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          APK=$(ls build/outputs/apk/release/*.apk | head -n 1)
+          test -n "$APK"
+          cp "$APK" "$RUNNER_TEMP/DawaDash-Customer.apk"
+
+      - name: Verify APK signature and badging
+        run: |
+          SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}
+          BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "$RUNNER_TEMP/DawaDash-Customer.apk" | grep -iq 'aa22770173989220382a0c4a13c2903fabbd3ca3ce3ece5f543e7b7977d8222c'
+          BADGING=$("$BT/aapt2" dump badging "$RUNNER_TEMP/DawaDash-Customer.apk")
+          echo "$BADGING" | head -n 1
+          echo "$BADGING" | grep -q "name='com.dawadash.customer'"
+          echo "$BADGING" | grep -q "versionCode='11'"
 
       - name: Publish website + APK to EC2
         env:
@@ -77,3 +95,7 @@ jobs:
           name: DawaDash-Customer-apk
           path: ${{ runner.temp }}/DawaDash-Customer.apk
           retention-days: 30
+
+      - name: Remove decoded keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"

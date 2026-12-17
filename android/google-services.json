@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "640291815709",
+    "project_id": "dawadash-customer",
+    "storage_bucket": "dawadash-customer.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:640291815709:android:c20fef1c60ea4ec5eca1f4",
+        "android_client_info": {
+          "package_name": "com.dawadash.customer"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCQGpIu-Wv5XDHy6Krhc4UsW0k4NWeCns0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:640291815709:android:12c3518c2b4f0ebdeca1f4",
+        "android_client_info": {
+          "package_name": "in.dawadash.retail"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCQGpIu-Wv5XDHy6Krhc4UsW0k4NWeCns0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

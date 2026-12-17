@@ -199,6 +199,7 @@ export const customerApi = {
     apiRequest(`${apiPrefix}/orders/${encodeURIComponent(orderId)}/cancel`, { method: 'POST', body: { reason } }),
   getOrderTracking: (orderId) => apiRequest(`${apiPrefix}/orders/${encodeURIComponent(orderId)}/tracking`),
   registerDeviceToken: (payload) => apiRequest(`${apiPrefix}/device-tokens`, { method: 'POST', body: payload }),
+  unregisterDeviceToken: (payload) => apiRequest(`${apiPrefix}/device-tokens`, { method: 'DELETE', body: payload }),
   listNotifications: () => apiRequest(`${apiPrefix}/notifications`),
   markNotificationRead: (id) => apiRequest(`${apiPrefix}/notifications/${encodeURIComponent(id)}/read`, { method: 'POST', body: {} }),
   submitOrderReview: (orderId, { rating, comment }) =>

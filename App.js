@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { BackHandler, Platform, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
@@ -6,6 +6,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppProvider, useApp } from './src/store';
+import { onPushOpen, takeLaunchPush } from './src/push';
 import { useFonts } from 'expo-font';
 import { Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold } from '@expo-google-fonts/manrope';
 import {
@@ -104,6 +105,18 @@ export default function App() {
 
   const navigationRef = useNavigationContainerRef();
 
+  const openOrdersFromPush = useCallback((data) => {
+    if (!data?.orderId || !navigationRef.isReady()) return false;
+    navigationRef.navigate('Main', { screen: 'Orders' });
+    return true;
+  }, [navigationRef]);
+
+  useEffect(() => {
+    return onPushOpen((data) => {
+      openOrdersFromPush(data);
+    });
+  }, [openOrdersFromPush]);
+
   useEffect(() => {
     const handleBack = () => {
       // 1. If an in-app dialog or modal is open, dismiss it
@@ -160,7 +173,14 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <AppProvider>
-        <NavigationContainer ref={navigationRef} linking={linking}>
+        <NavigationContainer
+          ref={navigationRef}
+          linking={linking}
+          onReady={() => {
+            const launch = takeLaunchPush();
+            if (launch) openOrdersFromPush(launch);
+          }}
+        >
           <StatusBar style={BRAND.brand.theme.statusBarStyle} />
           <Root />
           <ModalHost />
