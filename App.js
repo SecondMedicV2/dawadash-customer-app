@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect } from 'react';
-import { BackHandler, Platform, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { BackHandler, Modal, Platform, Pressable, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -13,7 +13,7 @@ import {
   PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold,
 } from '@expo-google-fonts/plus-jakarta-sans';
 import { BRAND, C, F } from './src/theme';
-import { closeActiveModal, Icon, isModalOpen, ModalHost, showExitConfirmation } from './src/ui';
+import { Btn, closeActiveModal, Icon, isModalOpen, ModalHost, showExitConfirmation, Text, TextInput } from './src/ui';
 import { LoginScreen, OtpScreen } from './src/screens/Auth';
 import { CatalogScreen } from './src/screens/Catalog';
 import { CartScreen } from './src/screens/Cart';
@@ -76,6 +76,67 @@ const hdr = {
   headerShadowVisible: false,
   headerBackTitleVisible: false,
 };
+
+function MandatoryPhoneOverlay() {
+  const { user, updateProfile, logout } = useApp();
+  const [phone, setPhone] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const missingPhone = Boolean(user && !/^\d{10}$/.test(String(user.rawPhone || '')));
+  if (!missingPhone) return null;
+
+  const save = async () => {
+    const clean = phone.replace(/\D/g, '');
+    if (!/^\d{10}$/.test(clean)) {
+      setErr('Enter a valid 10-digit mobile number.');
+      return;
+    }
+    setErr('');
+    setBusy(true);
+    try {
+      await updateProfile({ phone: clean });
+      setPhone('');
+    } catch (e) {
+      setErr(e?.message || 'Could not save phone number.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={() => {}}>
+      <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', padding: 20 }}>
+        <View style={{ backgroundColor: C.white, borderRadius: 20, padding: 22, gap: 12 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Icon name="phone-check-outline" size={24} color={C.primaryDark} />
+            <Text style={{ fontSize: 18, fontFamily: F.h7, color: C.text }}>Calling Phone Required</Text>
+          </View>
+          <Text style={{ fontSize: 13, color: C.text2, lineHeight: 19 }}>
+            Add your 10-digit mobile number so the pharmacy and rider can call you about deliveries. (Not used for login.)
+          </Text>
+          <TextInput
+            value={phone}
+            onChangeText={(t) => setPhone(t.replace(/\D/g, '').slice(0, 10))}
+            placeholder="10-digit phone number"
+            keyboardType="phone-pad"
+            maxLength={10}
+            placeholderTextColor={C.muted}
+            style={{
+              backgroundColor: C.highlight, borderRadius: 12, borderWidth: 1, borderColor: C.border,
+              paddingHorizontal: 14, height: 46, fontSize: 15, color: C.text,
+            }}
+          />
+          {err ? <Text style={{ fontSize: 12, color: C.errText, fontWeight: '600' }}>{err}</Text> : null}
+          <Btn title={busy ? 'Saving…' : 'Save & Continue'} disabled={busy} onPress={() => { void save(); }} />
+          <Pressable accessibilityRole="button" onPress={() => { void logout(); }} style={{ alignItems: 'center', paddingVertical: 6 }}>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: C.muted }}>Log out and use another account</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+}
 
 // Guests land on the catalog; Login/Otp open on top only when an action needs an account.
 function Root() {
@@ -183,6 +244,7 @@ export default function App() {
         >
           <StatusBar style={BRAND.brand.theme.statusBarStyle} />
           <Root />
+          <MandatoryPhoneOverlay />
           <ModalHost />
         </NavigationContainer>
       </AppProvider>

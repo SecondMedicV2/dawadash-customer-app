@@ -176,6 +176,11 @@ export function AppProvider({ children, services = customerServices, api = custo
       const normalized = normalizeUser(res.user);
       setUserState(normalized);
       saveStoredSession({ token, expiresAt: stored?.expiresAt || null, user: res.user });
+      if (typeof window !== 'undefined' && window.history?.replaceState && window.location) {
+        if (window.location.search?.includes('auth=') || window.location.hash?.includes('access_token=')) {
+          window.history.replaceState(null, '', window.location.pathname || '/');
+        }
+      }
       void registerCustomerPushToken();
       await refreshCustomerData();
       return true;
@@ -457,15 +462,19 @@ export function AppProvider({ children, services = customerServices, api = custo
     return me.user;
   }, [api, refreshCustomerData]);
 
-  const signUpWithEmail = useCallback(async ({ email, password, fullName }) => {
+  const signUpWithEmail = useCallback(async ({ email, password, fullName, phone }) => {
     const authData = await signUpWithEmailPassword(email, password, fullName);
     const token = authData?.session?.access_token;
     if (!token) {
       return { needsConfirmation: true };
     }
     saveStoredSession({ token, expiresAt: authData?.session?.expires_at || null, user: null });
-    if (fullName && String(fullName).trim().length >= 2) {
-      await api.updateMe({ fullName: String(fullName).trim(), email }).catch(() => {});
+    const updatePayload = {};
+    if (fullName && String(fullName).trim().length >= 2) updatePayload.fullName = String(fullName).trim();
+    if (email) updatePayload.email = email;
+    if (phone) updatePayload.phone = phone;
+    if (Object.keys(updatePayload).length > 0) {
+      await api.updateMe(updatePayload).catch(() => {});
     }
     const me = await api.me();
     saveStoredSession({ token, expiresAt: authData?.session?.expires_at || null, user: me.user });
@@ -483,8 +492,12 @@ export function AppProvider({ children, services = customerServices, api = custo
     return data;
   }, []);
 
-  const updateProfile = useCallback(async ({ fullName, email }) => {
-    const res = await api.updateMe({ fullName, email });
+  const updateProfile = useCallback(async ({ fullName, email, phone }) => {
+    const payload = {};
+    if (fullName !== undefined) payload.fullName = fullName;
+    if (email !== undefined) payload.email = email;
+    if (phone !== undefined) payload.phone = phone;
+    const res = await api.updateMe(payload);
     const normalized = normalizeUser(res.user);
     setUserState(normalized);
     const stored = loadStoredSession();

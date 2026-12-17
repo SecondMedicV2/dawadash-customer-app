@@ -76,7 +76,7 @@ jobs:
           BADGING=$("$BT/aapt2" dump badging "$RUNNER_TEMP/DawaDash-Customer.apk")
           echo "$BADGING" | head -n 1
           echo "$BADGING" | grep -q "name='com.dawadash.customer'"
-          echo "$BADGING" | grep -q "versionCode='11'"
+          echo "$BADGING" | grep -q "versionCode='12'"
 
       - name: Publish website + APK to EC2
         env:

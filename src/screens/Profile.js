@@ -40,6 +40,7 @@ export function ProfileScreen({ navigation }) {
   const [editing, setEditing] = useState(false);
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [email, setEmail] = useState(user?.email || '');
+  const [phone, setPhone] = useState(String(user?.rawPhone || '').replace(/\D/g, '').slice(-10));
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [addingAddr, setAddingAddr] = useState(false);
@@ -58,9 +59,14 @@ export function ProfileScreen({ navigation }) {
   const goTab = (screen) => navigation.navigate('Main', { screen });
 
   const handleSaveProfile = async () => {
+    const cleanPhone = phone.replace(/\D/g, '');
+    if (!/^\d{10}$/.test(cleanPhone)) {
+      notify('Phone number required', 'Enter a valid 10-digit phone number for order calls.');
+      return;
+    }
     setSavingProfile(true);
     try {
-      await updateProfile({ fullName: fullName.trim(), email: email.trim() || null });
+      await updateProfile({ fullName: fullName.trim(), email: email.trim() || null, phone: cleanPhone });
       setEditing(false);
     } catch (err) {
       notify('Update failed', err?.message || 'Could not update profile.');
@@ -131,7 +137,7 @@ export function ProfileScreen({ navigation }) {
             {user.phone ? <View style={s.line}><Icon name="phone-outline" size={14} color={C.text2} /><Text style={{ fontSize: 13, color: C.text2 }}>{user.phone}</Text></View> : null}
             {user.email ? <View style={s.line}><Icon name="email-outline" size={14} color={C.text2} /><Text style={{ fontSize: 13, color: C.text2 }} numberOfLines={1}>{user.email}</Text></View> : null}
           </View>
-          <Pressable onPress={() => { setFullName(user.fullName || user.name); setEmail(user.email || ''); setEditing((v) => !v); }}>
+          <Pressable onPress={() => { setFullName(user.fullName || user.name); setEmail(user.email || ''); setPhone(String(user.rawPhone || '').replace(/\D/g, '').slice(-10)); setEditing((v) => !v); }}>
             <Icon name={editing ? 'close' : 'pencil-outline'} size={20} color={C.primaryDark} />
           </Pressable>
         </View>
@@ -139,6 +145,7 @@ export function ProfileScreen({ navigation }) {
         {editing && (
           <View style={{ gap: 8, marginTop: 14, backgroundColor: C.white, padding: 12, borderRadius: 14 }}>
             <TextInput value={fullName} onChangeText={setFullName} placeholder="Full name" style={s.inp} placeholderTextColor={C.muted} />
+            <TextInput value={phone} onChangeText={(t) => setPhone(t.replace(/\D/g, '').slice(0, 10))} placeholder="10-digit calling phone number" keyboardType="phone-pad" maxLength={10} style={s.inp} placeholderTextColor={C.muted} />
             <TextInput value={email} onChangeText={setEmail} placeholder="Email" keyboardType="email-address" autoCapitalize="none" style={s.inp} placeholderTextColor={C.muted} />
             <Btn small title={savingProfile ? 'Saving…' : 'Save profile'} disabled={savingProfile} onPress={handleSaveProfile} />
           </View>

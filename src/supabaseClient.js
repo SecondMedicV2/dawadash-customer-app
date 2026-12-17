@@ -47,7 +47,26 @@ export async function signUpWithEmailPassword(email, password, fullName) {
   return data;
 }
 
+export function normalizePhone10(raw) {
+  let digits = String(raw || '').replace(/\D/g, '');
+  if (digits.length === 12 && digits.startsWith('91')) digits = digits.slice(2);
+  else if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
+  return /^\d{10}$/.test(digits) ? digits : '';
+}
+
 export async function signInWithGoogle() {
+  const native = typeof window !== 'undefined' ? window.DawaDashNative : undefined;
+  if (native && typeof native.openGoogleSignIn === 'function') {
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { skipBrowserRedirect: true },
+    });
+    if (error || !data?.url) {
+      throw new Error(error?.message || 'Could not start Google sign-in.');
+    }
+    native.openGoogleSignIn(data.url);
+    return data;
+  }
   const redirectTo = isWebBrowser ? window.location.origin : undefined;
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',

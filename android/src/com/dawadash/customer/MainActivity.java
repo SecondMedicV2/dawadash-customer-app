@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -38,9 +39,12 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.widget.Toast;
 import com.google.firebase.messaging.FirebaseMessaging;
 import org.json.JSONObject;
 import java.io.File;
+import java.math.BigInteger;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -110,9 +114,72 @@ public class MainActivity extends Activity {
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
-        } else {
+        } else if (!handleAuthReturn(getIntent())) {
             loadApp();
         }
+    }
+
+    // ---------- Google sign-in ----------
+    // Google refuses sign-in inside a WebView, so the web app calls DawaDashNative.openGoogleSignIn(url) with
+    // Supabase's /auth/v1/authorize?provider=google page. It opens in a Custom Tab and returns through
+    // https://dawadash.secondmedic.com/app-auth.html?n=<nonce>, which hands back to com.dawadash.customer://auth.
+    static final String AUTH_SCHEME = "com.dawadash.customer";
+    static final String AUTH_RETURN_PAGE = "https://dawadash.secondmedic.com/app-auth.html";
+    private static final String[] AUTH_PARAMS = {
+            "access_token", "refresh_token", "expires_in", "expires_at", "token_type", "provider_token"};
+    private static final String AUTH_PREFS = "dawadash_auth";
+    private static final String AUTH_NONCE = "google_nonce";
+
+    private void openGoogleSignIn(String authorizeUrl) {
+        Uri u = Uri.parse(authorizeUrl == null ? "" : authorizeUrl);
+        String host = u.getHost() == null ? "" : u.getHost();
+        if (!"https".equals(u.getScheme()) || !host.endsWith(".supabase.co") || !"/auth/v1/authorize".equals(u.getPath())
+                || !"google".equals(u.getQueryParameter("provider")) || u.getQueryParameter("redirect_to") != null) {
+            return;
+        }
+        String nonce = new BigInteger(130, new SecureRandom()).toString(32);
+        getSharedPreferences(AUTH_PREFS, MODE_PRIVATE).edit().putString(AUTH_NONCE, nonce).apply();
+        Uri target = u.buildUpon().appendQueryParameter("redirect_to", AUTH_RETURN_PAGE + "?n=" + nonce).build();
+        Intent intent = new Intent(Intent.ACTION_VIEW, target);
+        intent.addCategory(Intent.CATEGORY_BROWSABLE);
+        Bundle extras = new Bundle();
+        extras.putBinder("android.support.customtabs.extra.SESSION", null);
+        intent.putExtras(extras);
+        intent.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", PRIMARY);
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "Install a web browser to sign in with Google, or sign in with your email.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private boolean handleAuthReturn(Intent intent) {
+        Uri data = intent == null ? null : intent.getData();
+        if (data == null || !AUTH_SCHEME.equals(data.getScheme()) || !"auth".equals(data.getHost())) return false;
+        SharedPreferences prefs = getSharedPreferences(AUTH_PREFS, MODE_PRIVATE);
+        String expected = prefs.getString(AUTH_NONCE, null);
+        prefs.edit().remove(AUTH_NONCE).apply();
+        String fragment = "";
+        if (expected != null && expected.equals(data.getQueryParameter("n"))) {
+            fragment = data.getEncodedFragment();
+            if (fragment == null || fragment.isEmpty()) {
+                StringBuilder fromQuery = new StringBuilder();
+                for (String key : AUTH_PARAMS) {
+                    String value = data.getQueryParameter(key);
+                    if (value == null) continue;
+                    if (fromQuery.length() > 0) fromQuery.append('&');
+                    fromQuery.append(key).append('=').append(Uri.encode(value));
+                }
+                fragment = fromQuery.toString();
+            }
+            if (fragment == null || fragment.isEmpty()) {
+                String error = data.getQueryParameter("error_description");
+                if (error == null) error = data.getQueryParameter("error");
+                fragment = error == null ? "" : "error_description=" + Uri.encode(error);
+            }
+        }
+        webView.loadUrl(APP_URL + "?auth=" + System.currentTimeMillis() + (fragment.isEmpty() ? "" : "#" + fragment));
+        return true;
     }
 
     // ---------- Push notifications ----------
@@ -156,6 +223,7 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if (handleAuthReturn(intent)) return;
         JSONObject data = Push.dataFrom(intent);
         if (data != null) {
             pendingPushOpen = data;
@@ -165,6 +233,11 @@ public class MainActivity extends Activity {
 
     /** Methods the web app can call (window.DawaDashNative). */
     private class NativeBridge {
+        @JavascriptInterface
+        public void openGoogleSignIn(String authorizeUrl) {
+            runOnUiThread(() -> MainActivity.this.openGoogleSignIn(authorizeUrl));
+        }
+
         @JavascriptInterface
         public String getPushToken() {
             return Push.token(MainActivity.this);

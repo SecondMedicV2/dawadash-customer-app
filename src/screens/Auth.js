@@ -17,14 +17,17 @@ export function LoginScreen({ navigation, route }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
   const reason = route?.params?.reason;
 
   const cleanEmail = email.trim().toLowerCase();
+  const cleanPhone = phone.replace(/\D/g, '').slice(-10);
   const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail);
   const validPassword = password.length >= 6;
+  const validSignupPhone = cleanPhone.length === 10;
 
   const submitEmailAuth = async () => {
     if (!validEmail) {
@@ -39,12 +42,16 @@ export function LoginScreen({ navigation, route }) {
       setErrorMsg('Enter your full name.');
       return;
     }
+    if (mode === 'signup' && !validSignupPhone) {
+      setErrorMsg('Enter a valid 10-digit calling phone number.');
+      return;
+    }
     setErrorMsg('');
     setInfoMsg('');
     setBusy(true);
     try {
       if (mode === 'signup') {
-        const res = await signUpWithEmail({ email: cleanEmail, password, fullName: fullName.trim() });
+        const res = await signUpWithEmail({ email: cleanEmail, password, fullName: fullName.trim(), phone: cleanPhone });
         if (res?.needsConfirmation) {
           setInfoMsg('Check your email to confirm your account, then sign in.');
           setMode('signin');
@@ -117,6 +124,19 @@ export function LoginScreen({ navigation, route }) {
                 value={fullName}
                 onChangeText={setFullName}
                 placeholder="Your full name"
+                style={{ flex: 1, fontSize: 15, outlineStyle: 'none' }}
+                placeholderTextColor={C.muted}
+              />
+            </View>
+            <Text style={s.lbl}>CALLING PHONE NUMBER (10 DIGITS)</Text>
+            <View style={s.input}>
+              <Icon name="phone-outline" size={18} color={C.muted} />
+              <TextInput
+                value={phone}
+                onChangeText={(t) => setPhone(t.replace(/\D/g, '').slice(0, 10))}
+                placeholder="e.g. 9876543210 (for order calls)"
+                keyboardType="phone-pad"
+                maxLength={10}
                 style={{ flex: 1, fontSize: 15, outlineStyle: 'none' }}
                 placeholderTextColor={C.muted}
               />

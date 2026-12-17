@@ -191,6 +191,11 @@ export function CartScreen({ navigation }) {
       return;
     }
     if (!requireLogin('Log in to place your order. Your cart is saved.')) return;
+    if (!/^\d{10}$/.test(String(a.user?.rawPhone || ''))) {
+      notify('Calling phone required', 'Add your 10-digit phone number in your Profile so the pharmacy and rider can call you.');
+      navigation.navigate('Profile');
+      return;
+    }
     if (fulfillmentMode === 'store_delivery' && !a.selectedAddressId) {
       notify('Delivery address required', 'Select or add a delivery address first.');
       setShowAddAddress(true);
