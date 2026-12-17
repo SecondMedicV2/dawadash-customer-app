@@ -79,14 +79,28 @@ const hdr = {
 
 function MandatoryPhoneOverlay() {
   const { user, updateProfile, logout } = useApp();
+  const defaultNames = [`${BRAND.brand.name} Customer`, `${BRAND.brand.name} User`, user?.email].filter(Boolean);
+  const initialName = user?.fullName && !defaultNames.includes(user.fullName)
+    ? user.fullName
+    : '';
+  const [fullName, setFullName] = useState(initialName);
   const [phone, setPhone] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (initialName && !fullName) setFullName(initialName);
+  }, [initialName]);
 
   const missingPhone = Boolean(user && !/^\d{10}$/.test(String(user.rawPhone || '')));
   if (!missingPhone) return null;
 
   const save = async () => {
+    const cleanName = fullName.trim();
+    if (cleanName.length < 2) {
+      setErr('Enter your full name.');
+      return;
+    }
     const clean = phone.replace(/\D/g, '');
     if (!/^\d{10}$/.test(clean)) {
       setErr('Enter a valid 10-digit mobile number.');
@@ -95,10 +109,10 @@ function MandatoryPhoneOverlay() {
     setErr('');
     setBusy(true);
     try {
-      await updateProfile({ phone: clean });
+      await updateProfile({ fullName: cleanName, phone: clean });
       setPhone('');
     } catch (e) {
-      setErr(e?.message || 'Could not save phone number.');
+      setErr(e?.message || 'Could not save details.');
     } finally {
       setBusy(false);
     }
@@ -110,11 +124,21 @@ function MandatoryPhoneOverlay() {
         <View style={{ backgroundColor: C.white, borderRadius: 20, padding: 22, gap: 12 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Icon name="phone-check-outline" size={24} color={C.primaryDark} />
-            <Text style={{ fontSize: 18, fontFamily: F.h7, color: C.text }}>Calling Phone Required</Text>
+            <Text style={{ fontSize: 18, fontFamily: F.h7, color: C.text }}>Complete Your Details</Text>
           </View>
           <Text style={{ fontSize: 13, color: C.text2, lineHeight: 19 }}>
-            Add your 10-digit mobile number so the pharmacy and rider can call you about deliveries. (Not used for login.)
+            Enter your full name and 10-digit mobile number so the pharmacy and rider can contact you about deliveries. (Not used for login.)
           </Text>
+          <TextInput
+            value={fullName}
+            onChangeText={setFullName}
+            placeholder="Your full name"
+            placeholderTextColor={C.muted}
+            style={{
+              backgroundColor: C.highlight, borderRadius: 12, borderWidth: 1, borderColor: C.border,
+              paddingHorizontal: 14, height: 46, fontSize: 15, color: C.text,
+            }}
+          />
           <TextInput
             value={phone}
             onChangeText={(t) => setPhone(t.replace(/\D/g, '').slice(0, 10))}

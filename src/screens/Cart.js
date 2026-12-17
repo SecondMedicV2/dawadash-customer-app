@@ -257,8 +257,9 @@ export function CartScreen({ navigation }) {
   const displayMrp = quote?.mrpTotalPaise ?? a.mrpTotalPaise;
   const displayDiscount = quote?.discountPaise ?? Math.max(0, a.mrpTotalPaise - a.subtotalPaise);
   const displayGst = quote?.gstPaise ?? null;
-  const displayDelivery = quote?.deliveryFeePaise ?? 0;
-  const displayTotal = quote?.totalPaise ?? a.subtotalPaise;
+  const fallbackDelivery = fulfillmentMode === 'store_delivery' && a.subtotalPaise < 10000 ? 2000 : 0;
+  const displayDelivery = quote?.deliveryFeePaise ?? fallbackDelivery;
+  const displayTotal = quote?.totalPaise ?? (a.subtotalPaise + fallbackDelivery);
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
