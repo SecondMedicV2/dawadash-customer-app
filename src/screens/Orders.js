@@ -305,6 +305,10 @@ function SubstitutionProposalCard({ orderId, proposal, onRespond, busy, highligh
   );
 }
 
+// The handover OTP is needed until the medicines are handed over (rider at the door or counter pickup);
+// once the order is finished it is hidden.
+const OTP_HIDDEN_STATUSES = ['delivered', 'rejected', 'partially_delivered', 'cancelled', 'returned', 'refunded', 'refund_pending', 'delivery_failed', 'payment_failed'];
+
 function OrderCard({ order, onCancel, onRetryPayment, fetchOrderTracking, onSubmitReview, onSubmitComplaint, onRespondSubstitution, onAskPharmacist, highlightProposalId, busyOrderId }) {
   const { t } = useTranslation();
   const stage = stageOf(order);
@@ -347,7 +351,7 @@ function OrderCard({ order, onCancel, onRetryPayment, fetchOrderTracking, onSubm
             Placed {timeAgo(order.createdAt)} · {order.retailer?.pharmacyName || 'Verified pharmacy'} · {order.paymentMode === 'cash_on_delivery' ? 'COD' : 'Prepaid'}
           </Text>
         </View>
-        {stage > 0 && order.deliveryOtp && (
+        {stage > 0 && order.deliveryOtp && !OTP_HIDDEN_STATUSES.includes(String(order.status || '').toLowerCase()) && (
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, padding: 8, borderRadius: 10, backgroundColor: C.highlight }}>
             <Text style={{ fontSize: 12, color: C.text2, fontWeight: '600' }}>Share OTP at delivery handover</Text>
             <Badge text={`OTP ${order.deliveryOtp}`} tone="mint" />
