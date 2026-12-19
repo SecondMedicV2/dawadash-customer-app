@@ -7,6 +7,7 @@ import {
   clearStoredSession,
   customerApi,
   loadStoredSession,
+  normalizeUser,
   saveStoredSession,
 } from './apiClient';
 import {
@@ -25,19 +26,6 @@ import {
 } from './supabaseClient';
 
 const Ctx = createContext(null);
-
-function normalizeUser(user) {
-  if (!user) return null;
-  const rawPhone = String(user.phone || '').replace(/\D/g, '').slice(-10);
-  const formattedPhone = rawPhone.length === 10 ? `+91 ${rawPhone}` : (user.phone || '');
-  return {
-    ...user,
-    name: user.fullName || user.name || user.email || 'DawaDash Customer',
-    fullName: user.fullName || user.name || user.email || 'DawaDash Customer',
-    phone: formattedPhone,
-    rawPhone: rawPhone || user.phone || '',
-  };
-}
 
 async function detectDeviceGps() {
   if (Platform.OS === 'web' || typeof navigator !== 'undefined') {
@@ -75,6 +63,23 @@ export function AppProvider({ children, services = customerServices, api = custo
   const [cartRetailerId, setCartRetailerId] = useState(null);
   const [prescription, setPrescription] = useState(null);
   const [orders, setOrders] = useState([]);
+  const [pharmacistQuestions, setPharmacistQuestions] = useState([]);
+  const [refillReminders, setRefillReminders] = useState([]);
+  const [isOffline, setIsOffline] = useState(
+    typeof navigator !== 'undefined' && navigator.onLine === false,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.addEventListener) return undefined;
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
   const [labBookings, setLabBookings] = useState([]);
 
   // Live areas & dynamic location state (sources: 1. saved address -> 2. GPS -> 3. search place -> 4. /v2/areas)
@@ -704,8 +709,55 @@ export function AppProvider({ children, services = customerServices, api = custo
     };
   }, [userId, api, refreshCustomerData]);
 
+  const loadPharmacistQuestions = useCallback(async () => {
+    if (!api?.listPharmacistQuestions) return [];
+    const res = await api.listPharmacistQuestions().catch(() => ({ questions: [] }));
+    const list = res.questions || [];
+    setPharmacistQuestions(list);
+    return list;
+  }, [api]);
+
+  const askPharmacist = useCallback(async (payload) => {
+    const res = await api.askPharmacist(payload);
+    if (res?.question) {
+      setPharmacistQuestions((prev) => [res.question, ...prev]);
+    }
+    return res?.question || null;
+  }, [api]);
+
+  const loadRefillReminders = useCallback(async () => {
+    if (!api?.listRefillReminders) return [];
+    const res = await api.listRefillReminders().catch(() => ({ reminders: [] }));
+    const list = res.reminders || [];
+    setRefillReminders(list);
+    return list;
+  }, [api]);
+
+  const saveRefillReminder = useCallback(async (payload) => {
+    const res = await api.saveRefillReminder(payload);
+    if (res?.reminder) {
+      setRefillReminders((prev) => {
+        const rest = prev.filter((r) => r.itemId !== res.reminder.itemId);
+        return [res.reminder, ...rest];
+      });
+    }
+    return res?.reminder || null;
+  }, [api]);
+
+  const removeRefillReminder = useCallback(async (reminderId) => {
+    await api.deleteRefillReminder(reminderId);
+    setRefillReminders((prev) => prev.filter((r) => r.id !== reminderId));
+  }, [api]);
+
+  const respondToSubstitution = useCallback(async (orderId, proposalId, decision) => {
+    const res = await api.respondSubstitution(orderId, proposalId, decision);
+    await refreshCustomerData();
+    return res;
+  }, [api, refreshCustomerData]);
+
   const value = {
     authReady,
+    isOffline,
     user,
     setUser,
     signInWithEmail,
@@ -721,6 +773,14 @@ export function AppProvider({ children, services = customerServices, api = custo
     setPrescription,
     orders,
     setOrders,
+    pharmacistQuestions,
+    loadPharmacistQuestions,
+    askPharmacist,
+    refillReminders,
+    loadRefillReminders,
+    saveRefillReminder,
+    removeRefillReminder,
+    respondToSubstitution,
     labBookings,
     areas,
     areasLoading,

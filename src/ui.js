@@ -138,7 +138,7 @@ export function BrandMark({ size = 72, iconSize = 34 }) {
   );
 }
 
-export function Btn({ title, onPress, icon, variant = 'primary', disabled, style, small }) {
+export function Btn({ title, onPress, icon, variant = 'primary', disabled, style, small, accessibilityLabel }) {
   const tones = {
     primary: [s.btnP, C.white],
     secondary: [s.btnS, C.primaryDark],
@@ -148,7 +148,8 @@ export function Btn({ title, onPress, icon, variant = 'primary', disabled, style
   };
   const tone = tones[variant] || tones.primary;
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled}
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel || (typeof title === 'string' ? title : undefined)}
+      accessibilityState={{ disabled: Boolean(disabled) }} onPress={onPress} disabled={disabled}
       style={({ pressed }) => [s.btn, small && s.btnSm, tone[0], pressed && { transform: [{ scale: 0.98 }] }, disabled && { opacity: 0.5 }, style]}>
       <Text style={[s.btnT, small && { fontSize: 13 }, { color: tone[1] }]}>{title}</Text>
       {icon ? <Icon name={icon} color={tone[1]} size={small ? 16 : 20} /> : null}
@@ -206,7 +207,7 @@ export function Badge({ text, tone = 'ok', icon }) {
   return (
     <View style={[s.badge, { backgroundColor: t[0] }]}>
       {icon ? <Icon name={icon} size={12} color={t[1]} style={{ marginRight: 3 }} /> : null}
-      <Text style={{ color: t[1], fontSize: 11, fontWeight: '700' }}>{text}</Text>
+      <Text style={{ color: t[1], fontSize: 12, fontWeight: '700' }}>{text}</Text>
     </View>
   );
 }

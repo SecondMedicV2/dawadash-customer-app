@@ -6,6 +6,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppProvider, useApp } from './src/store';
+import { I18nProvider, useTranslation } from './src/i18n';
 import { onPushOpen, takeLaunchPush } from './src/push';
 import { useFonts } from 'expo-font';
 import { Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold } from '@expo-google-fonts/manrope';
@@ -28,10 +29,22 @@ const Tab = createBottomTabNavigator();
 
 import { linking } from './src/navigationConfig.mjs';
 
-// Design tabs: Medicines, Cart & Rx, Approvals, plus Labs. Refills open from Cart & Rx.
+// Primary tabs: Medicines, Cart, Orders, Profile. Labs lives inside Profile until bookings launch.
 function Tabs() {
   const { count } = useApp();
-  const icons = { Medicines: 'medical-bag', Cart: 'shopping-outline', Orders: 'clipboard-check-outline', Labs: 'flask-outline' };
+  const { t } = useTranslation();
+  const icons = {
+    Medicines: 'medical-bag',
+    Cart: 'shopping-outline',
+    Orders: 'clipboard-check-outline',
+    Profile: 'account-circle-outline',
+  };
+  const labels = {
+    Medicines: t('tabMedicines'),
+    Cart: t('tabCart'),
+    Orders: t('tabOrders'),
+    Profile: t('tabProfile'),
+  };
   return (
     <Tab.Navigator
       backBehavior="history"
@@ -39,14 +52,15 @@ function Tabs() {
         headerShown: false,
         tabBarActiveTintColor: C.primaryDark,
         tabBarInactiveTintColor: C.muted,
-        tabBarLabelStyle: { fontSize: 11, fontFamily: F.b7, marginTop: -2 },
+        tabBarLabelStyle: { fontSize: 12, fontFamily: F.b7, marginTop: -2 },
+        tabBarAccessibilityLabel: labels[route.name] || route.name,
         tabBarIcon: ({ color, focused }) => (
           <View style={{ alignItems: 'center', justifyContent: 'center' }}>
             <Icon name={icons[route.name]} color={color} size={focused ? 24 : 22} />
           </View>
         ),
         tabBarStyle: {
-          height: 64,
+          height: 66,
           paddingBottom: 8,
           paddingTop: 6,
           borderTopColor: C.border,
@@ -58,13 +72,13 @@ function Tabs() {
           shadowOpacity: 0.05,
           shadowRadius: 8,
         },
-        tabBarBadgeStyle: { backgroundColor: C.primaryDark, fontFamily: F.b7, fontSize: 10 },
+        tabBarBadgeStyle: { backgroundColor: C.primaryDark, fontFamily: F.b7, fontSize: 12 },
       })}
     >
-      <Tab.Screen name="Medicines" component={CatalogScreen} />
-      <Tab.Screen name="Cart" component={CartScreen} options={{ tabBarLabel: 'Cart & Rx', tabBarBadge: count || undefined }} />
-      <Tab.Screen name="Orders" component={OrdersScreen} options={{ tabBarLabel: 'Approvals' }} />
-      <Tab.Screen name="Labs" component={LabsScreen} />
+      <Tab.Screen name="Medicines" component={CatalogScreen} options={{ tabBarLabel: labels.Medicines }} />
+      <Tab.Screen name="Cart" component={CartScreen} options={{ tabBarLabel: labels.Cart, tabBarBadge: count || undefined }} />
+      <Tab.Screen name="Orders" component={OrdersScreen} options={{ tabBarLabel: labels.Orders }} />
+      <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarLabel: labels.Profile }} />
     </Tab.Navigator>
   );
 }
@@ -164,6 +178,7 @@ function MandatoryPhoneOverlay() {
 
 // Guests land on the catalog; Login/Otp open on top only when an action needs an account.
 function Root() {
+  const { t } = useTranslation();
   return (
     <Stack.Navigator
       screenOptions={{
@@ -173,11 +188,11 @@ function Root() {
       initialRouteName="Main"
     >
       <Stack.Screen name="Main" component={Tabs} options={{ headerShown: false }} />
-      <Stack.Screen name="Scanner" component={ScannerScreen} options={{ title: 'Upload Prescription', presentation: 'modal' }} />
-      <Stack.Screen name="Refills" component={RefillsScreen} options={{ title: 'Past Prescriptions' }} />
-      <Stack.Screen name="Profile" component={ProfileScreen} options={{ title: 'My Profile' }} />
-      <Stack.Screen name="Login" component={LoginScreen} options={{ title: 'Log in' }} />
-      <Stack.Screen name="Otp" component={OtpScreen} options={{ title: 'Verify phone' }} />
+      <Stack.Screen name="Scanner" component={ScannerScreen} options={{ title: t('screenUploadRx'), presentation: 'modal' }} />
+      <Stack.Screen name="Refills" component={RefillsScreen} options={{ title: t('screenMyMedicines') }} />
+      <Stack.Screen name="Labs" component={LabsScreen} options={{ title: 'Lab Tests' }} />
+      <Stack.Screen name="Login" component={LoginScreen} options={{ title: t('login') }} />
+      <Stack.Screen name="Otp" component={OtpScreen} options={{ title: t('screenEmailSignIn') }} />
     </Stack.Navigator>
   );
 }
@@ -191,8 +206,20 @@ export default function App() {
   const navigationRef = useNavigationContainerRef();
 
   const openOrdersFromPush = useCallback((data) => {
-    if (!data?.orderId || !navigationRef.isReady()) return false;
-    navigationRef.navigate('Main', { screen: 'Orders' });
+    if (!navigationRef.isReady()) return false;
+    if (data?.eventType === 'PHARMACIST_REPLY') {
+      navigationRef.navigate('Main', { screen: 'Profile' });
+      return true;
+    }
+    if (data?.eventType === 'REFILL_REMINDER') {
+      navigationRef.navigate('Refills');
+      return true;
+    }
+    if (!data?.orderId) return false;
+    navigationRef.navigate('Main', {
+      screen: 'Orders',
+      params: { highlightOrderId: data.orderId, highlightProposalId: data.proposalId || null },
+    });
     return true;
   }, [navigationRef]);
 
@@ -216,10 +243,10 @@ export default function App() {
         return true;
       }
 
-      // 3. If tab navigator is on a secondary tab (Cart, Orders, Labs), navigate back to Medicines tab
+      // 3. If tab navigator is on a secondary tab (Cart, Orders, Profile), navigate back to Medicines tab
       if (navigationRef.isReady()) {
         const currentRoute = navigationRef.getCurrentRoute()?.name;
-        if (currentRoute && currentRoute !== 'Medicines' && ['Cart', 'Orders', 'Labs'].includes(currentRoute)) {
+        if (currentRoute && currentRoute !== 'Medicines' && ['Cart', 'Orders', 'Profile'].includes(currentRoute)) {
           navigationRef.navigate('Medicines');
           return true;
         }
@@ -257,21 +284,23 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <AppProvider>
-        <NavigationContainer
-          ref={navigationRef}
-          linking={linking}
-          onReady={() => {
-            const launch = takeLaunchPush();
-            if (launch) openOrdersFromPush(launch);
-          }}
-        >
-          <StatusBar style={BRAND.brand.theme.statusBarStyle} />
-          <Root />
-          <MandatoryPhoneOverlay />
-          <ModalHost />
-        </NavigationContainer>
-      </AppProvider>
+      <I18nProvider>
+        <AppProvider>
+          <NavigationContainer
+            ref={navigationRef}
+            linking={linking}
+            onReady={() => {
+              const launch = takeLaunchPush();
+              if (launch) openOrdersFromPush(launch);
+            }}
+          >
+            <StatusBar style={BRAND.brand.theme.statusBarStyle} />
+            <Root />
+            <MandatoryPhoneOverlay />
+            <ModalHost />
+          </NavigationContainer>
+        </AppProvider>
+      </I18nProvider>
     </SafeAreaProvider>
   );
 }

@@ -2,6 +2,7 @@
 // Talks to dawadash-api Worker (Cloudflare Hyperdrive + Supabase Postgres) with Supabase ES256 JWTs.
 
 import { getSupabaseAccessToken } from './supabaseClient.js';
+import { humanizeErrorMessage } from './utils/trustHelpers.mjs';
 
 export const DEFAULT_API_URL = 'https://dawadash-api.secondmedic.com';
 const SESSION_STORAGE_KEY = 'dawadash_customer_session_v1';
@@ -50,6 +51,20 @@ export function clearStoredSession() {
   saveStoredSession(null);
 }
 
+export function normalizeUser(user) {
+  if (!user) return null;
+  const rawPhone = String(user.phone || '').replace(/\D/g, '').slice(-10);
+  const formattedPhone = rawPhone.length === 10 ? `+91 ${rawPhone}` : (user.phone || '');
+  const resolvedName = user.fullName || user.full_name || user.name || user.email || 'DawaDash Customer';
+  return {
+    ...user,
+    name: resolvedName,
+    fullName: resolvedName,
+    phone: formattedPhone,
+    rawPhone: rawPhone || user.phone || '',
+  };
+}
+
 export function inrPaise(paise = 0) {
   const value = Number(paise || 0) / 100;
   return '₹' + value.toLocaleString('en-IN', {
@@ -85,7 +100,9 @@ export async function apiRequest(path, { method = 'GET', body, token, headers = 
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new ApiError(data.error || `Request failed (${res.status})`, res.status, data.code, data);
+    const rawMsg = data.error || `Request failed (${res.status})`;
+    const message = humanizeErrorMessage({ message: rawMsg, status: res.status });
+    throw new ApiError(message, res.status, data.code, data);
   }
   return data;
 }
@@ -206,4 +223,21 @@ export const customerApi = {
     apiRequest(`${apiPrefix}/orders/${encodeURIComponent(orderId)}/review`, { method: 'POST', body: { rating, comment } }),
   submitOrderComplaint: (orderId, { category, description }) =>
     apiRequest(`${apiPrefix}/complaints`, { method: 'POST', body: { orderId, category, description } }),
+  listSubstitutions: (orderId) =>
+    apiRequest(`${apiPrefix}/orders/${encodeURIComponent(orderId)}/substitutions`),
+  respondSubstitution: (orderId, proposalId, decision) =>
+    apiRequest(`${apiPrefix}/orders/${encodeURIComponent(orderId)}/substitutions/${encodeURIComponent(proposalId)}/respond`, {
+      method: 'POST',
+      body: { decision },
+    }),
+  askPharmacist: (payload) =>
+    apiRequest(`${apiPrefix}/pharmacist/questions`, { method: 'POST', body: payload }),
+  listPharmacistQuestions: () =>
+    apiRequest(`${apiPrefix}/pharmacist/questions`),
+  listRefillReminders: () =>
+    apiRequest(`${apiPrefix}/refill-reminders`),
+  saveRefillReminder: (payload) =>
+    apiRequest(`${apiPrefix}/refill-reminders`, { method: 'POST', body: payload }),
+  deleteRefillReminder: (reminderId) =>
+    apiRequest(`${apiPrefix}/refill-reminders/${encodeURIComponent(reminderId)}`, { method: 'DELETE' }),
 };

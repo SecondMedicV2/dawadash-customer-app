@@ -64,11 +64,11 @@ export function ScannerScreen({ navigation, route }) {
         <View style={s.topRow}>
           <View style={{ flex: 1 }}>
             <Text style={{ color: C.white, fontSize: 18, fontWeight: '700' }}>Scan prescription</Text>
-            <Text style={{ color: C.softMint, fontSize: 11, fontWeight: '600' }}>{BRAND.brand.name} Express</Text>
+            <Text style={{ color: C.softMint, fontSize: 12, fontWeight: '600' }}>{BRAND.brand.name} Express</Text>
           </View>
           <View style={s.hint}>
             <Icon name="information-outline" size={14} color={C.softMint} />
-            <Text style={{ color: C.white, fontSize: 11, flexShrink: 1 }}>Doctor signature & patient name visible</Text>
+            <Text style={{ color: C.white, fontSize: 12, flexShrink: 1 }}>Doctor signature & patient name visible</Text>
           </View>
         </View>
 
@@ -89,7 +89,7 @@ export function ScannerScreen({ navigation, route }) {
         <View style={s.controls}>
           <Pressable accessibilityRole="button" accessibilityLabel="Choose a PDF" disabled={busy} onPress={choosePdf} style={s.side}>
             <Icon name="file-pdf-box" size={24} color={C.white} />
-            <Text style={{ color: C.white, fontSize: 11, fontWeight: '600' }}>PDF</Text>
+            <Text style={{ color: C.white, fontSize: 12, fontWeight: '600' }}>PDF</Text>
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Take a photo" disabled={busy} onPress={takePhoto}
             style={({ pressed }) => [s.shutterRing, (pressed || busy) && { opacity: 0.8 }]}>

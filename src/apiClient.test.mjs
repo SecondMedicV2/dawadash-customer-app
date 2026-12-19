@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { apiRequest, inrPaise, mapOfferToMedicine } from './apiClient.js';
+import { apiRequest, inrPaise, mapOfferToMedicine, normalizeUser } from './apiClient.js';
 
 test('inrPaise formats exact rupees and paise cleanly', () => {
   assert.equal(inrPaise(2900), '₹29');
@@ -58,4 +58,21 @@ test('apiRequest attaches Authorization and throws structured ApiError on non-OK
     })),
     (err) => err.status === 403 && err.code === 'ROLE_MISMATCH',
   );
+});
+
+test('normalizeUser preserves backend snake_case full_name over email fallback', () => {
+  const normalized = normalizeUser({
+    id: 'usr-1',
+    full_name: 'Pritesh Sharma',
+    email: 'wearepjsm@gmail.com',
+    phone: '+919076083806',
+  });
+  assert.equal(normalized.name, 'Pritesh Sharma');
+  assert.equal(normalized.fullName, 'Pritesh Sharma');
+  assert.equal(normalized.phone, '+91 9076083806');
+  assert.equal(normalized.rawPhone, '9076083806');
+
+  const fallback = normalizeUser({ id: 'usr-2', email: 'wearepjsm@gmail.com' });
+  assert.equal(fallback.name, 'wearepjsm@gmail.com');
+  assert.equal(fallback.fullName, 'wearepjsm@gmail.com');
 });

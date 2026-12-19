@@ -3,9 +3,13 @@ import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet
 import { BRAND, C } from '../theme';
 import { Badge, Btn, Card, Footer, FulfillmentChoice, Icon, notify, SectionTitle, Stepper, T, Text, TextInput } from '../ui';
 import { useApp } from '../store';
+import { useTranslation } from '../i18n';
 import { useRequireLogin } from '../useRequireLogin';
 import { inrPaise } from '../apiClient';
 import { Header } from './Catalog';
+import { AskPharmacistModal } from '../components/AskPharmacistModal';
+import { OfflineBanner } from '../components/NetworkAndSkeleton';
+import { computeDeliveryFeePaise } from '../utils/trustHelpers.mjs';
 
 async function loadRazorpayScript() {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
@@ -55,9 +59,9 @@ function Steps({ step }) {
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <View style={s.stepDot}><Text style={{ color: C.primaryDark, fontWeight: '800', fontSize: 12 }}>{step}</Text></View>
-          <Text style={{ fontSize: 11, fontWeight: '700', color: C.text2, letterSpacing: 0.6 }}>STEP {step} OF 3</Text>
+          <Text style={{ fontSize: 12, fontWeight: '700', color: C.text2, letterSpacing: 0.6 }}>STEP {step} OF 3</Text>
         </View>
-        <Text style={{ fontSize: 11, color: C.muted }}>Server-validated quote</Text>
+        <Text style={{ fontSize: 12, color: C.muted }}>Server-validated quote</Text>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
         <Text style={{ fontSize: 20, fontWeight: '700' }}>Prescription & Checkout</Text>
@@ -76,14 +80,17 @@ function Tile({ icon, title, sub, onPress }) {
     <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.tile, pressed && { opacity: 0.85 }]}>
       <View style={s.tileIc}><Icon name={icon} size={20} color={C.primaryDark} /></View>
       <Text style={{ fontSize: 13, fontWeight: '700', textAlign: 'center' }}>{title}</Text>
-      <Text style={{ fontSize: 11, color: C.muted, textAlign: 'center' }}>{sub}</Text>
+      <Text style={{ fontSize: 12, color: C.muted, textAlign: 'center' }}>{sub}</Text>
     </Pressable>
   );
 }
 
 export function CartScreen({ navigation }) {
   const a = useApp();
+  const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
+  const [pharmOpen, setPharmOpen] = useState(false);
+  const [quoteChangeBanner, setQuoteChangeBanner] = useState(null);
   const [fulfillmentMode, setFulfillmentMode] = useState('store_delivery');
   const [paymentMode, setPaymentMode] = useState('cash_on_delivery');
   const [quote, setQuote] = useState(null);
@@ -201,16 +208,33 @@ export function CartScreen({ navigation }) {
       setShowAddAddress(true);
       return;
     }
+    const orderItems = a.lines
+      .filter((l) => (l?.itemId || l?.id) && Number(l.qty) > 0)
+      .map((l) => ({
+        itemId: l.itemId || l.id,
+        medicineId: l.itemId || l.id,
+        quantity: Number(l.qty),
+      }));
+    if (!orderItems.length) {
+      notify('Cart is empty', 'Add at least one medicine before placing an order.');
+      return;
+    }
     setBusy(true);
     try {
+      const expectedPrices = Object.fromEntries(
+        a.lines.map((l) => [l.itemId || l.id, Number(l.sellingPricePaise || l.finalUnitPricePaise || 0)]),
+      );
       const order = await a.placeOrder({
         fulfillmentMode,
         paymentMode,
         addressId: fulfillmentMode === 'store_delivery' ? a.selectedAddressId : undefined,
-        items: a.lines.map(({ id, qty }) => ({ medicineId: id, quantity: qty })),
+        items: orderItems,
         prescriptionId: a.prescription?.id || null,
         idempotencyKey,
+        expectedTotalPaise: quote?.totalPaise,
+        expectedPrices,
       });
+      setQuoteChangeBanner(null);
       if (paymentMode === 'online_prepaid') {
         const rzpMeta = await a.initiateRazorpayOrder(order.id);
         if (typeof window !== 'undefined' && typeof document !== 'undefined') {
@@ -233,7 +257,18 @@ export function CartScreen({ navigation }) {
       }
       navigation.navigate('Orders');
     } catch (error) {
-      notify('Order creation failed', error.message || 'Please try again.');
+      if (error?.code === 'QUOTE_CHANGED' && error?.data) {
+        setQuoteChangeBanner(error.data);
+        notify(t('quoteChangedTitle'), t('quoteChangedSub'));
+        // Refresh quote immediately so user confirms the new authoritative total
+        void a.fetchQuote({
+          fulfillmentMode,
+          addressId: fulfillmentMode === 'store_delivery' ? a.selectedAddressId : undefined,
+          items: a.lines.map(({ id, qty }) => ({ medicineId: id, quantity: qty })),
+        }).then((res) => setQuote(res)).catch(() => undefined);
+      } else {
+        notify('Order creation failed', error.message || 'Please try again.');
+      }
     } finally {
       setBusy(false);
     }
@@ -257,15 +292,41 @@ export function CartScreen({ navigation }) {
   const displayMrp = quote?.mrpTotalPaise ?? a.mrpTotalPaise;
   const displayDiscount = quote?.discountPaise ?? Math.max(0, a.mrpTotalPaise - a.subtotalPaise);
   const displayGst = quote?.gstPaise ?? null;
-  const fallbackDelivery = fulfillmentMode === 'store_delivery' && a.subtotalPaise < 10000 ? 2000 : 0;
+  const fallbackDelivery = computeDeliveryFeePaise(fulfillmentMode, a.subtotalPaise);
   const displayDelivery = quote?.deliveryFeePaise ?? fallbackDelivery;
   const displayTotal = quote?.totalPaise ?? (a.subtotalPaise + fallbackDelivery);
+  const otherStoreLines = a.selectedRetailer
+    ? a.lines.filter((l) => l.retailerId && l.retailerId !== a.selectedRetailer.id)
+    : [];
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <Header />
+      {a.isOffline ? <OfflineBanner /> : null}
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 24 }}>
         <Steps step={2} />
+
+        {otherStoreLines.length > 0 && (
+          <Card style={{ backgroundColor: C.warnBg, borderColor: C.warn }}>
+            <Text style={{ fontSize: 13, fontWeight: '700', color: C.warnText }}>
+              {t('multiStoreWarning', { count: otherStoreLines.length })}
+            </Text>
+          </Card>
+        )}
+
+        {quoteChangeBanner && (
+          <Card style={{ backgroundColor: C.warnBg, borderColor: C.warn }}>
+            <Text style={{ fontSize: 14, fontWeight: '800', color: C.warnText }}>{t('quoteChangedTitle')}</Text>
+            <Text style={{ fontSize: 12, color: C.text2, marginTop: 2 }}>{t('quoteChangedSub')}</Text>
+            {Array.isArray(quoteChangeBanner.changes) && quoteChangeBanner.changes.map((ch, idx) => (
+              <Text key={`${ch.itemId}-${idx}`} style={{ fontSize: 12, color: C.text, marginTop: 4 }}>
+                • {ch.name}: {ch.issue === 'PRICE_CHANGED'
+                  ? `${inrPaise(ch.previousUnitPricePaise)} → ${inrPaise(ch.currentUnitPricePaise)}`
+                  : `${ch.availableQuantity} available (need ${ch.requestedQuantity})`}
+              </Text>
+            ))}
+          </Card>
+        )}
 
         {a.selectedRetailer && (
           <Card style={{ backgroundColor: C.teal50, borderColor: C.mint }}>
@@ -305,14 +366,25 @@ export function CartScreen({ navigation }) {
               <View key={line.id} style={s.line}>
                 <View style={s.lineIc}><Icon name={line.icon} size={20} color={C.primaryDark} /></View>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 10, color: C.muted, fontWeight: '700', letterSpacing: 0.3 }} numberOfLines={1}>{line.salt.toUpperCase()}</Text>
+                  <Text style={{ fontSize: 12, color: C.muted, fontWeight: '700', letterSpacing: 0.3 }} numberOfLines={1}>{line.salt.toUpperCase()}</Text>
                   <Text style={{ fontWeight: '700', fontSize: 15 }}>{line.name}</Text>
-                  <Text style={{ fontSize: 11, color: C.text2 }}>{line.pack} · GST {line.gstRatePercent}%</Text>
+                  <Text style={{ fontSize: 12, color: C.text2 }}>{line.pack} · GST {line.gstRatePercent}%</Text>
+                  {line.prescriptionRequired && !a.prescription ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}>
+                      <Badge text={t('rxMissingFix')} tone="err" />
+                      <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Scanner')}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: C.primaryDark }}>{t('uploadNow')}</Text>
+                      </Pressable>
+                    </View>
+                  ) : null}
+                  {line.isOutOfStock ? (
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: C.errText, marginTop: 4 }}>{t('unavailableCartItem')}</Text>
+                  ) : null}
                   <View style={{ marginTop: 8, alignSelf: 'flex-start' }}><Stepper qty={line.qty} onChange={(n) => a.setQty(line.id, Math.min(n, line.stockQuantity || n))} /></View>
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
                   <Text style={{ fontWeight: '800', fontSize: 16 }}>{inrPaise(line.finalUnitPricePaise * line.qty)}</Text>
-                  <Text style={{ fontSize: 11, color: C.muted }}>{inrPaise(line.finalUnitPricePaise)} each</Text>
+                  <Text style={{ fontSize: 12, color: C.muted }}>{inrPaise(line.finalUnitPricePaise)} each</Text>
                 </View>
               </View>
             ))}
@@ -323,6 +395,7 @@ export function CartScreen({ navigation }) {
             {displayDiscount > 0 && <Row label="Store discount" value={`−${inrPaise(displayDiscount)}`} tone={C.deep} />}
             {displayGst !== null && <Row label="Included GST" value={inrPaise(displayGst)} />}
             <Row label="Delivery fee" value={displayDelivery === 0 ? 'FREE' : inrPaise(displayDelivery)} tone={displayDelivery === 0 ? C.deep : undefined} />
+            <Text style={{ fontSize: 12, color: C.muted, marginBottom: 4 }}>{t('deliveryFeeRule')}</Text>
             <View style={{ height: 1, backgroundColor: C.border, marginVertical: 8 }} />
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <View>
@@ -332,6 +405,14 @@ export function CartScreen({ navigation }) {
               <Text style={{ fontSize: 22, fontWeight: '800', color: C.primaryDark }}>{inrPaise(displayTotal)}</Text>
             </View>
             {quoteError ? <Text style={{ fontSize: 12, color: C.errText, marginTop: 6 }}>{quoteError}</Text> : null}
+            <Btn
+              small
+              variant="soft"
+              icon="stethoscope"
+              title={t('askPharmacist')}
+              onPress={() => setPharmOpen(true)}
+              style={{ marginTop: 10, alignSelf: 'flex-start', minHeight: 44 }}
+            />
           </View>
         </Card>
 
@@ -375,7 +456,7 @@ export function CartScreen({ navigation }) {
                     <TextInput value={newPincode} onChangeText={(t) => setNewPincode(t.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit pin code" keyboardType="number-pad" style={s.addrInput} placeholderTextColor={C.muted} />
                     <Pressable onPress={handlePinAddress} style={[s.locChip, { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' }]}>
                       <Icon name={pinnedCoords ? 'crosshairs-gps' : 'map-marker-radius-outline'} size={14} color={C.primaryDark} />
-                      <Text style={{ fontSize: 11, fontWeight: '700', color: C.primaryDark }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: C.primaryDark }}>
                         {pinnedCoords ? `Pinned: ${pinnedPlaceLabel || 'Current location'}` : 'Pin delivery location (GPS)'}
                       </Text>
                     </Pressable>
@@ -422,18 +503,24 @@ export function CartScreen({ navigation }) {
       <Footer>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
           <View>
-            <Text style={{ fontSize: 10, color: C.muted, fontWeight: '700', letterSpacing: 0.6 }}>ORDER TOTAL</Text>
+            <Text style={{ fontSize: 12, color: C.muted, fontWeight: '700', letterSpacing: 0.6 }}>ORDER TOTAL</Text>
             <Text style={{ fontSize: 22, fontWeight: '800' }}>{inrPaise(displayTotal)}</Text>
           </View>
           <Badge text={`${paymentMode === 'online_prepaid' ? 'Prepaid' : 'COD'} · ${fulfillmentMode === 'store_delivery' ? 'Delivery' : 'Counter pickup'}`} tone="mint" />
         </View>
         <Btn
-          title={busy ? 'Placing order…' : a.user ? 'Place order' : 'Log in to place order'}
+          title={busy ? 'Placing order…' : a.user ? (quoteChangeBanner ? t('confirmUpdatedTotal') : t('placeOrder')) : 'Log in to place order'}
           icon="arrow-right"
           disabled={busy || Boolean(quoteError)}
           onPress={placeOrder}
+          style={{ minHeight: 48 }}
         />
       </Footer>
+      <AskPharmacistModal
+        visible={pharmOpen}
+        onClose={() => setPharmOpen(false)}
+        storeId={a.selectedRetailer?.id || null}
+      />
     </View>
   );
 }

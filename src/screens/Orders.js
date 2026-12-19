@@ -2,25 +2,29 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Badge, Btn, Card, fulfillmentLabels, Icon, notify, SectionTitle, T, Text, TextInput } from '../ui';
 import { useApp } from '../store';
+import { useTranslation } from '../i18n';
 import { inrPaise } from '../apiClient';
 import { C, BRAND } from '../theme';
 import { Header } from './Catalog';
+import { AskPharmacistModal } from '../components/AskPharmacistModal';
+import { OfflineBanner, SkeletonCard } from '../components/NetworkAndSkeleton';
+import { formatBatchExpiry, formatCountdown, normalizeOrderStatus } from '../utils/trustHelpers.mjs';
 
 function stageOf(order) {
-  const status = String(order.status || 'ORDER_PLACED').toUpperCase();
-  if (['REJECTED', 'CANCELLED', 'PAYMENT_FAILED', 'DELIVERY_FAILED', 'REFUND_PENDING', 'REFUNDED', 'RETURNED'].includes(status)) return -1;
-  if (['ORDER_PLACED', 'SUBMITTED', 'REVIEW_PENDING', 'STORE_ASSIGNMENT_PENDING', 'PAYMENT_CONFIRMED', 'PAYMENT_PENDING'].includes(status)) return 1;
-  if (['ACCEPTED', 'STORE_ASSIGNED', 'STORE_ACCEPTED', 'HOLD_MANUAL_DISPATCH', 'PREPARING', 'READY_FOR_HANDOFF', 'RIDER_ASSIGNMENT_PENDING', 'RIDER_ASSIGNED'].includes(status)) return 2;
-  if (['PICKED_UP', 'OUT_FOR_DELIVERY'].includes(status)) return 3;
-  if (['DELIVERED', 'COMPLETED'].includes(status)) return 5;
+  const status = normalizeOrderStatus(order.status);
+  if (['rejected', 'cancelled', 'payment_failed', 'delivery_failed', 'refund_pending', 'refunded', 'returned'].includes(status)) return -1;
+  if (['order_placed', 'submitted', 'review_pending', 'store_assignment_pending', 'payment_confirmed', 'payment_pending'].includes(status)) return 1;
+  if (['accepted', 'store_assigned', 'store_accepted', 'hold_manual_dispatch', 'preparing', 'ready_for_handoff', 'rider_assignment_pending', 'rider_assigned'].includes(status)) return 2;
+  if (['picked_up', 'out_for_delivery'].includes(status)) return 3;
+  if (['delivered', 'completed'].includes(status)) return 5;
   return 1;
 }
 
 const statusTone = (status) => {
-  const st = String(status || '').toUpperCase();
-  if (['DELIVERED', 'COMPLETED'].includes(st)) return 'ok';
-  if (['REJECTED', 'CANCELLED', 'PAYMENT_FAILED', 'DELIVERY_FAILED', 'RETURNED'].includes(st)) return 'err';
-  if (['ACCEPTED', 'STORE_ACCEPTED', 'PREPARING', 'READY_FOR_HANDOFF', 'RIDER_ASSIGNED', 'PICKED_UP', 'OUT_FOR_DELIVERY'].includes(st)) return 'mint';
+  const st = normalizeOrderStatus(status);
+  if (['delivered', 'completed'].includes(st)) return 'ok';
+  if (['rejected', 'cancelled', 'payment_failed', 'delivery_failed', 'returned'].includes(st)) return 'err';
+  if (['accepted', 'store_accepted', 'preparing', 'ready_for_handoff', 'rider_assigned', 'picked_up', 'out_for_delivery'].includes(st)) return 'mint';
   return 'warn';
 };
 
@@ -48,7 +52,7 @@ function Milestone({ state, icon, title, sub, last }) {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Text style={{ flex: 1, fontSize: 15, fontWeight: '700', color: done || now ? C.text : C.muted }}>{title}</Text>
           {now && <Badge text="Active" tone="warn" />}
-          {state === 'next' && <Text style={{ fontSize: 11, color: C.muted, fontWeight: '600' }}>Up next</Text>}
+          {state === 'next' && <Text style={{ fontSize: 12, color: C.muted, fontWeight: '600' }}>Up next</Text>}
         </View>
         {sub ? <Text style={{ fontSize: 12, color: done || now ? C.text2 : C.muted, marginTop: 2 }}>{sub}</Text> : null}
       </View>
@@ -146,7 +150,7 @@ function LiveTrackingPanel({ order, fetchOrderTracking }) {
               tone={loc.isStale ? 'warn' : 'ok'}
               icon={loc.isStale ? 'alert-outline' : 'crosshairs-gps'}
             />
-            <Text style={{ fontSize: 11, color: C.text2 }}>
+            <Text style={{ fontSize: 12, color: C.text2 }}>
               Updated {new Date(loc.capturedAt).toLocaleTimeString()}
               {loc.accuracyMeters !== null ? ` · ±${Math.round(loc.accuracyMeters)}m` : ''}
             </Text>
@@ -173,13 +177,13 @@ function LiveTrackingPanel({ order, fetchOrderTracking }) {
           <Text style={{ fontSize: 12, fontWeight: '600', color: C.text2 }}>
             Waiting for delivery partner GPS permission or coordinate fix.
           </Text>
-          <Text style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>
+          <Text style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>
             No synthetic or fixed coordinates are displayed when GPS is unavailable.
           </Text>
         </View>
       )}
-      <Text style={{ fontSize: 11, color: C.muted, marginTop: 8 }}>
-        {tracking?.etaMinutes ? `Estimated arrival: ${tracking.etaMinutes} min` : 'ETA requires configured mapping service.'}
+      <Text style={{ fontSize: 12, color: C.muted, marginTop: 8 }}>
+        {tracking?.etaMinutes ? `Estimated arrival: ${tracking.etaMinutes} min` : 'Live status updates as your order moves.'}
       </Text>
       {(tracking?.retailerLocation?.phone || tracking?.rider?.phone) ? (
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
@@ -203,14 +207,114 @@ const ISSUE_CATEGORIES = [
   ['OTHER', 'Other'],
 ];
 
-function OrderCard({ order, onCancel, onRetryPayment, fetchOrderTracking, onSubmitReview, onSubmitComplaint, busyOrderId }) {
+function SubstitutionProposalCard({ orderId, proposal, onRespond, busy, highlighted }) {
+  const { t } = useTranslation();
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const isPendingCustomer = proposal.status === 'PENDING_CUSTOMER_APPROVAL';
+  const isPendingPharm = proposal.status === 'PENDING_PHARMACIST_REVIEW';
+  const remaining = isPendingCustomer || isPendingPharm ? formatCountdown(proposal.expiresAt, nowMs) : null;
+  const expired = (isPendingCustomer || isPendingPharm) && !remaining;
+
+  useEffect(() => {
+    if (!isPendingCustomer && !isPendingPharm) return undefined;
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [isPendingCustomer, isPendingPharm]);
+
+  const delta = Number(proposal.priceDeltaPaise || 0);
+  const deltaText = delta === 0
+    ? 'Same price (₹0)'
+    : delta < 0
+      ? `Save ${inrPaise(Math.abs(delta))}`
+      : `+${inrPaise(delta)}`;
+
+  return (
+    <Card style={[{ borderColor: C.warn, borderWidth: highlighted ? 2 : 1.5, backgroundColor: C.warnBg }, { gap: 10 }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Icon name="swap-horizontal-bold" size={20} color={C.warnText} />
+          <Text style={{ fontSize: 15, fontWeight: '800', color: C.text }}>{t('subProposalTitle')}</Text>
+        </View>
+        {proposal.pharmacistApproved ? (
+          <Badge text={t('subPharmacistReviewed')} tone="ok" icon="check-decagram" />
+        ) : isPendingPharm ? (
+          <Badge text={t('subAwaitingPharmacist')} tone="warn" />
+        ) : null}
+      </View>
+
+      {remaining ? (
+        <Text style={{ fontSize: 12, fontWeight: '700', color: C.warnText }}>
+          {t('subTimeLeft', { time: remaining })}
+        </Text>
+      ) : expired ? (
+        <Text style={{ fontSize: 12, fontWeight: '700', color: C.errText }}>{t('subExpired')}</Text>
+      ) : (
+        <Badge text={proposal.status.replaceAll('_', ' ')} tone={proposal.status === 'ACCEPTED' ? 'ok' : 'soft'} />
+      )}
+
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={s.subCol}>
+          <Text style={s.subLbl}>{t('subOriginal')}</Text>
+          <Text style={s.subName}>{proposal.originalItemName}</Text>
+          {proposal.originalBrand ? <Text style={s.subMeta}>{proposal.originalBrand}</Text> : null}
+          {proposal.originalSaltComposition ? <Text style={s.subMeta}>{proposal.originalSaltComposition}</Text> : null}
+          <Text style={s.subMeta}>
+            {[proposal.originalStrength, proposal.originalDosageForm, proposal.originalPackSize].filter(Boolean).join(' · ')}
+          </Text>
+          <Text style={s.subPrice}>{inrPaise(proposal.originalTotalPaise)}</Text>
+        </View>
+        <View style={[s.subCol, { borderColor: C.primary }]}>
+          <Text style={[s.subLbl, { color: C.primaryDark }]}>{t('subSuggested')}</Text>
+          <Text style={s.subName}>{proposal.substituteItemName}</Text>
+          {proposal.substituteBrand ? <Text style={s.subMeta}>{proposal.substituteBrand}</Text> : null}
+          {proposal.substituteSaltComposition ? <Text style={s.subMeta}>{proposal.substituteSaltComposition}</Text> : null}
+          <Text style={s.subMeta}>
+            {[proposal.substituteStrength, proposal.substituteDosageForm, proposal.substitutePackSize].filter(Boolean).join(' · ')}
+          </Text>
+          <Text style={[s.subPrice, { color: C.primaryDark }]}>{inrPaise(proposal.substituteTotalPaise)}</Text>
+        </View>
+      </View>
+
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Text style={{ fontSize: 13, fontWeight: '600', color: C.text2 }}>{t('subPriceDiff')}</Text>
+        <Text style={{ fontSize: 14, fontWeight: '800', color: delta <= 0 ? C.deep : C.text }}>{deltaText}</Text>
+      </View>
+
+      <Text style={{ fontSize: 12, color: C.text2, lineHeight: 17 }}>{t('subDisclaimer')}</Text>
+
+      {isPendingCustomer && !expired && (
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Btn
+            title={t('subKeepOriginal')}
+            variant="secondary"
+            disabled={busy}
+            accessibilityLabel={t('subKeepOriginal')}
+            onPress={() => onRespond(orderId, proposal.id, 'PARTIAL_FULFILLMENT')}
+            style={{ flex: 1, minHeight: 48 }}
+          />
+          <Btn
+            title={t('subAccept')}
+            disabled={busy}
+            accessibilityLabel={t('subAccept')}
+            onPress={() => onRespond(orderId, proposal.id, 'ACCEPT_SUBSTITUTE')}
+            style={{ flex: 1, minHeight: 48 }}
+          />
+        </View>
+      )}
+    </Card>
+  );
+}
+
+function OrderCard({ order, onCancel, onRetryPayment, fetchOrderTracking, onSubmitReview, onSubmitComplaint, onRespondSubstitution, onAskPharmacist, highlightProposalId, busyOrderId }) {
+  const { t } = useTranslation();
   const stage = stageOf(order);
+  const normStatus = normalizeOrderStatus(order.status);
   const pickup = order.fulfillmentMode === 'counter_pickup';
-  const statusLabel = String(order.status || 'ORDER_PLACED').replaceAll('_', ' ');
+  const statusLabel = normStatus.replaceAll('_', ' ');
   const payLabel = String(order.paymentStatus || 'PENDING').replaceAll('_', ' ');
   const busy = busyOrderId === order.id;
-  const canRetry = order.paymentMode === 'online_prepaid' && ['PAYMENT_FAILED', 'PAYMENT_PENDING'].includes(order.status);
-  const canCancel = ['PAYMENT_PENDING', 'PAYMENT_FAILED', 'ORDER_PLACED', 'ACCEPTED'].includes(order.status);
+  const canRetry = order.paymentMode === 'online_prepaid' && ['payment_failed', 'payment_pending'].includes(normStatus);
+  const canCancel = ['payment_pending', 'payment_failed', 'submitted', 'order_placed', 'store_assigned', 'accepted', 'store_accepted'].includes(normStatus);
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const [issueOpen, setIssueOpen] = useState(false);
@@ -264,7 +368,18 @@ function OrderCard({ order, onCancel, onRetryPayment, fetchOrderTracking, onSubm
         )}
       </Card>
 
-      {!pickup && ['RIDER_ASSIGNED', 'PICKED_UP', 'OUT_FOR_DELIVERY'].includes(order.status) && (
+      {(order.substitutions || []).length > 0 && order.substitutions.map((prop) => (
+        <SubstitutionProposalCard
+          key={prop.id}
+          orderId={order.id}
+          proposal={prop}
+          busy={busy}
+          highlighted={highlightProposalId === prop.id}
+          onRespond={onRespondSubstitution}
+        />
+      ))}
+
+      {!pickup && ['rider_assigned', 'picked_up', 'out_for_delivery'].includes(normStatus) && (
         <LiveTrackingPanel order={order} fetchOrderTracking={fetchOrderTracking} />
       )}
 
@@ -281,21 +396,38 @@ function OrderCard({ order, onCancel, onRetryPayment, fetchOrderTracking, onSubm
       {(order.items || []).length > 0 && (
         <Card>
           <SectionTitle icon="pill" title={`Items (${order.items.length})`} />
-          {order.items.map((line, index) => (
-            <View key={line.id || `${line.medicineId}-${index}`} style={s.item}>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 13, fontWeight: '600' }}>{line.medicineName}</Text>
-                <Text style={{ fontSize: 11, color: C.muted }}>Qty {line.quantity} · {line.packSize}</Text>
+          {order.items.map((line, index) => {
+            const batchLabel = formatBatchExpiry(line.batchNumber, line.expiryDate);
+            return (
+              <View key={line.id || `${line.medicineId}-${index}`} style={s.item}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 14, fontWeight: '600' }}>{line.medicineName || line.name}</Text>
+                  <Text style={{ fontSize: 12, color: C.muted }}>Qty {line.quantity} · {line.packSize}</Text>
+                  {batchLabel ? (
+                    <Text style={{ fontSize: 12, color: C.primaryDark, fontWeight: '600', marginTop: 2 }}>
+                      {batchLabel}
+                    </Text>
+                  ) : null}
+                </View>
+                <Text style={{ fontSize: 14, fontWeight: '700' }}>{inrPaise(line.lineTotalPaise)}</Text>
               </View>
-              <Text style={{ fontSize: 13, fontWeight: '700' }}>{inrPaise(line.lineTotalPaise)}</Text>
-            </View>
-          ))}
+            );
+          })}
+          <Text style={{ fontSize: 12, color: C.muted, marginTop: 6 }}>{t('minShelfLife')}</Text>
           {order.deliveryAddress && (
             <T style={{ fontSize: 12, marginTop: 8 }}>
               {pickup ? 'Pickup store: ' : 'Delivery to: '}
               {[order.deliveryAddress.addressLine, order.deliveryAddress.locality, order.deliveryAddress.pincode].filter(Boolean).join(', ')}
             </T>
           )}
+          <Btn
+            small
+            variant="soft"
+            icon="stethoscope"
+            title={t('askPharmacist')}
+            onPress={() => onAskPharmacist?.(order)}
+            style={{ marginTop: 10, alignSelf: 'flex-start', minHeight: 44 }}
+          />
         </Card>
       )}
 
@@ -430,20 +562,48 @@ function OrderCard({ order, onCancel, onRetryPayment, fetchOrderTracking, onSubm
   );
 }
 
-export function OrdersScreen({ navigation }) {
-  const { user, orders, notifications, listOrders, setOrders, retryOrderPayment, cancelCustomerOrder, initiateRazorpayOrder, fetchOrderTracking, markNotificationRead, submitOrderReview, submitOrderComplaint, subscribeOrderStatus } = useApp();
+export function OrdersScreen({ navigation, route }) {
+  const {
+    user, orders, notifications, isOffline, listOrders, setOrders, retryOrderPayment, cancelCustomerOrder,
+    initiateRazorpayOrder, fetchOrderTracking, markNotificationRead, submitOrderReview,
+    submitOrderComplaint, respondToSubstitution, subscribeOrderStatus,
+  } = useApp();
+  const { t } = useTranslation();
   const [refreshing, setRefreshing] = useState(false);
+  const [loadingInitial, setLoadingInitial] = useState(false);
   const [busyOrderId, setBusyOrderId] = useState(null);
+  const [pharmOrder, setPharmOrder] = useState(null);
+  const highlightProposalId = route?.params?.highlightProposalId || null;
   const unreadAlerts = (notifications || []).filter((n) => !n.readAt).slice(0, 3);
 
   const load = async () => {
     if (!user) return;
+    if (!orders.length) setLoadingInitial(true);
     setRefreshing(true);
     try {
       const latest = await listOrders();
       if (Array.isArray(latest)) setOrders(latest);
     } finally {
       setRefreshing(false);
+      setLoadingInitial(false);
+    }
+  };
+
+  const handleRespondSubstitution = async (orderId, proposalId, decision) => {
+    setBusyOrderId(orderId);
+    try {
+      await respondToSubstitution(orderId, proposalId, decision);
+      notify(
+        decision === 'ACCEPT_SUBSTITUTE' ? 'Change accepted' : 'Original kept',
+        decision === 'ACCEPT_SUBSTITUTE'
+          ? 'Your order has been updated with the suggested equivalent.'
+          : 'The unavailable item was removed from your order.',
+      );
+      await load();
+    } catch (err) {
+      notify('Could not save your choice', err?.message || 'Please refresh and try again.');
+    } finally {
+      setBusyOrderId(null);
     }
   };
 
@@ -533,25 +693,33 @@ export function OrdersScreen({ navigation }) {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <Header />
+      {isOffline ? <OfflineBanner onRetry={load} /> : null}
       <ScrollView
         contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 32 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={C.primary} />}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <View>
-            <Text style={{ fontSize: 24, fontWeight: '800' }}>My Orders</Text>
-            <Text style={{ fontSize: 13, color: C.text2 }}>Live status from verified {BRAND.brand.name} pharmacies.</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 24, fontWeight: '800' }}>{t('myOrdersTitle')}</Text>
+            <Text style={{ fontSize: 13, color: C.text2 }}>{t('myOrdersSub')}</Text>
           </View>
-          {user ? <Btn small variant="soft" title="Refresh" icon="refresh" onPress={load} /> : null}
+          {user ? <Btn small variant="soft" title={t('retry')} icon="refresh" onPress={load} /> : null}
         </View>
 
         {!user && (
           <Card style={{ alignItems: 'center', paddingVertical: 24 }}>
-            <Text style={{ fontSize: 16, fontWeight: '700' }}>Sign in to track your orders</Text>
-            <T style={{ textAlign: 'center', marginTop: 4, marginBottom: 12 }}>Log in with your phone or password to view live order updates.</T>
-            <Btn title="Log in" icon="login" onPress={() => navigation.navigate('Login')} />
+            <Text style={{ fontSize: 16, fontWeight: '700' }}>{t('signInOrdersTitle')}</Text>
+            <T style={{ textAlign: 'center', marginTop: 4, marginBottom: 12 }}>{t('signInOrdersSub')}</T>
+            <Btn title={t('login')} icon="login" onPress={() => navigation.navigate('Login')} />
           </Card>
         )}
+
+        {user && loadingInitial && !orders.length ? (
+          <>
+            <SkeletonCard />
+            <SkeletonCard />
+          </>
+        ) : null}
 
         {user && unreadAlerts.length > 0 && (
           <Card>
@@ -575,23 +743,32 @@ export function OrdersScreen({ navigation }) {
             key={order.id}
             order={order}
             busyOrderId={busyOrderId}
+            highlightProposalId={highlightProposalId}
             fetchOrderTracking={fetchOrderTracking}
             onSubmitReview={handleSubmitReview}
             onSubmitComplaint={handleSubmitComplaint}
+            onRespondSubstitution={handleRespondSubstitution}
+            onAskPharmacist={(ord) => setPharmOrder(ord)}
             onRetryPayment={handleRetryPayment}
             onCancel={handleCancelOrder}
           />
         ))}
 
-        {user && !orders.length && (
+        {user && !loadingInitial && !orders.length && (
           <Card style={{ alignItems: 'center', paddingVertical: 28 }}>
             <View style={s.emptyIc}><Icon name="clipboard-check-outline" size={36} color={C.primaryDark} /></View>
-            <Text style={{ fontSize: 18, fontWeight: '700', marginTop: 12 }}>No orders placed yet</Text>
+            <Text style={{ fontSize: 18, fontWeight: '700', marginTop: 12 }}>{t('noOrdersYet')}</Text>
             <T style={{ textAlign: 'center', marginTop: 4 }}>Orders placed at nearby verified pharmacies appear here immediately.</T>
           </Card>
         )}
-        <Btn title="Browse medicines" icon="magnify" onPress={() => navigation.navigate('Medicines')} />
+        <Btn title={t('browseMedicines')} icon="magnify" onPress={() => navigation.navigate('Medicines')} />
       </ScrollView>
+      <AskPharmacistModal
+        visible={Boolean(pharmOrder)}
+        onClose={() => setPharmOrder(null)}
+        orderId={pharmOrder?.id || null}
+        storeId={pharmOrder?.storeId || pharmOrder?.retailerId || null}
+      />
     </View>
   );
 }
@@ -601,6 +778,11 @@ const s = StyleSheet.create({
   trackFill: { height: 6, borderRadius: 3, backgroundColor: C.primaryDark },
   node: { width: 36, height: 36, borderRadius: 18, backgroundColor: C.input, alignItems: 'center', justifyContent: 'center' },
   rail: { width: 2, flex: 1, minHeight: 18, backgroundColor: C.border, marginVertical: 2 },
-  item: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6, borderBottomWidth: 1, borderColor: C.well },
+  item: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderColor: C.well },
   emptyIc: { width: 72, height: 72, borderRadius: 36, backgroundColor: C.mint, alignItems: 'center', justifyContent: 'center' },
+  subCol: { flex: 1, backgroundColor: C.white, borderRadius: 12, padding: 10, borderWidth: 1, borderColor: C.border, gap: 3 },
+  subLbl: { fontSize: 12, fontWeight: '700', color: C.muted },
+  subName: { fontSize: 14, fontWeight: '700', color: C.text },
+  subMeta: { fontSize: 12, color: C.text2 },
+  subPrice: { fontSize: 15, fontWeight: '800', color: C.text, marginTop: 4 },
 });

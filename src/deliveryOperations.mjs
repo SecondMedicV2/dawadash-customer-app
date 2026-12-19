@@ -1,7 +1,20 @@
 import { isInventoryId } from './inventoryChanges.mjs';
+import { customerApi } from './apiClient.js';
 
 /** @type {(...args: unknown[]) => never} */
 const unconfigured = () => { throw new Error('Delivery policy is not configured.'); };
+
+/** Calls the real backend substitution-consent endpoint (never auto-accepts). */
+export async function approveSubstitute({ orderId, proposalId, decision }, api = customerApi) {
+  if (!orderId || !proposalId) {
+    throw new Error('Order ID and substitution proposal ID are required.');
+  }
+  const normalized = String(decision || '').trim().toUpperCase();
+  if (!['ACCEPT_SUBSTITUTE', 'PARTIAL_FULFILLMENT', 'CANCEL_ORDER'].includes(normalized)) {
+    throw new Error('Decision must be ACCEPT_SUBSTITUTE, PARTIAL_FULFILLMENT, or CANCEL_ORDER.');
+  }
+  return api.respondSubstitution(orderId, proposalId, normalized);
+}
 
 export const unconfiguredDeliveryPolicies = Object.freeze({
   authorizeRelease: unconfigured,
@@ -10,7 +23,7 @@ export const unconfiguredDeliveryPolicies = Object.freeze({
   recordOverrideAudit: unconfigured,
   notifyCustomer: unconfigured,
   resolveRejectedItems: unconfigured,
-  approveSubstitute: unconfigured,
+  approveSubstitute,
   approveLocalRate: unconfigured,
   classifyRestrictedSku: unconfigured,
   administerStoreHiddenFlag: unconfigured,

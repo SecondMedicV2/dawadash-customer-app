@@ -196,7 +196,7 @@ export function LoginScreen({ navigation, route }) {
 
         <View style={s.orRow}>
           <View style={s.orLine} />
-          <Text style={{ fontSize: 11, fontWeight: '700', color: C.muted }}>OR</Text>
+          <Text style={{ fontSize: 12, fontWeight: '700', color: C.muted }}>OR</Text>
           <View style={s.orLine} />
         </View>
 
@@ -240,7 +240,7 @@ const s = StyleSheet.create({
   modeText: { fontSize: 13, fontWeight: '700', color: C.text2 },
   modeTextOn: { color: C.primaryDark },
   browse: { alignItems: 'center', alignSelf: 'center', marginTop: 10, paddingVertical: 10, paddingHorizontal: 16 },
-  lbl: { fontSize: 11, fontWeight: '700', letterSpacing: 0.8, color: C.text2, marginBottom: 6 },
+  lbl: { fontSize: 12, fontWeight: '700', letterSpacing: 0.8, color: C.text2, marginBottom: 6 },
   input: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.input, borderRadius: 14, paddingHorizontal: 14, height: 50, marginBottom: 14 },
   errBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.errBg, borderRadius: 12, padding: 10, marginBottom: 14 },
   infoBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.teal50, borderRadius: 12, padding: 10, marginBottom: 14 },

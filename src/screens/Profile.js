@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Badge, Btn, Card, confirmAction, Icon, notify, SectionTitle, Text, TextInput } from '../ui';
 import { useApp } from '../store';
+import { useTranslation } from '../i18n';
 import { inrPaise } from '../apiClient';
 import { BRAND, C, shadow2 } from '../theme';
+import { AskPharmacistModal } from '../components/AskPharmacistModal';
 
 const initials = (name = '') => name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase() || 'ME';
 
@@ -12,7 +14,7 @@ function Stat({ icon, value, label }) {
     <View style={s.stat}>
       <View style={s.statIc}><Icon name={icon} size={20} color={C.primaryDark} /></View>
       <Text style={{ fontSize: 18, fontWeight: '800', marginTop: 8 }}>{value}</Text>
-      <Text style={{ fontSize: 11, color: C.text2, fontWeight: '600' }}>{label}</Text>
+      <Text style={{ fontSize: 12, color: C.text2, fontWeight: '600' }}>{label}</Text>
     </View>
   );
 }
@@ -36,7 +38,10 @@ export function ProfileScreen({ navigation }) {
     user, orders, labBookings, activeLocation, activeLocationLabel,
     coords, pickedPlace, selectedArea, areas, requestGpsLocation,
     addresses, updateProfile, saveAddress, removeAddress, logout,
+    pharmacistQuestions, loadPharmacistQuestions,
   } = useApp();
+  const { t, language, setLanguage } = useTranslation();
+  const [pharmOpen, setPharmOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [email, setEmail] = useState(user?.email || '');
@@ -53,12 +58,56 @@ export function ProfileScreen({ navigation }) {
   const [pinnedPlaceLabel, setPinnedPlaceLabel] = useState('');
   const [savingAddr, setSavingAddr] = useState(false);
 
-  if (!user) return null;
+  useEffect(() => {
+    if (user) {
+      void loadPharmacistQuestions().catch(() => undefined);
+    }
+  }, [user, loadPharmacistQuestions]);
+
+  if (!user) {
+    return (
+      <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 16, gap: 16, paddingTop: 48 }}>
+        <Card style={{ alignItems: 'center', padding: 24, gap: 10 }}>
+          <View style={s.avatar}><Icon name="account-outline" size={34} color={C.white} /></View>
+          <Text style={{ fontSize: 20, fontWeight: '800' }}>{t('screenProfile')}</Text>
+          <Text style={{ fontSize: 13, color: C.text2, textAlign: 'center' }}>{t('signInOrdersSub')}</Text>
+          <Btn title={t('login')} icon="login" onPress={() => navigation.navigate('Login')} style={{ alignSelf: 'stretch', marginTop: 4, minHeight: 48 }} />
+        </Card>
+        <Card style={{ padding: 6 }}>
+          <Row
+            icon="translate"
+            title={language === 'en' ? 'Language: English' : 'भाषा: हिन्दी'}
+            sub="Tap to switch between English and हिन्दी"
+            onPress={() => setLanguage(language === 'en' ? 'hi' : 'en')}
+            right={<Badge text={t('languageToggle')} tone="mint" />}
+          />
+          <Row
+            icon="stethoscope"
+            title={t('askPharmacist')}
+            sub={t('pharmacistEmergency')}
+            onPress={() => setPharmOpen(true)}
+          />
+          <Row
+            icon="flask-outline"
+            title={t('labsCardTitle')}
+            sub={t('labsCardSub')}
+            onPress={() => navigation.navigate('Labs')}
+          />
+        </Card>
+        <AskPharmacistModal visible={pharmOpen} onClose={() => setPharmOpen(false)} />
+      </ScrollView>
+    );
+  }
 
   const savedPaise = orders.reduce((sum, order) => sum + Number(order.discountPaise || 0), 0);
   const goTab = (screen) => navigation.navigate('Main', { screen });
 
   const handleSaveProfile = async () => {
+    const cleanName = fullName.trim();
+    if (cleanName.length < 2) {
+      notify('Full name required', 'Enter your full name (at least 2 characters).');
+      return;
+    }
     const cleanPhone = phone.replace(/\D/g, '');
     if (!/^\d{10}$/.test(cleanPhone)) {
       notify('Phone number required', 'Enter a valid 10-digit phone number for order calls.');
@@ -66,7 +115,7 @@ export function ProfileScreen({ navigation }) {
     }
     setSavingProfile(true);
     try {
-      await updateProfile({ fullName: fullName.trim(), email: email.trim() || null, phone: cleanPhone });
+      await updateProfile({ fullName: cleanName, email: email.trim() || null, phone: cleanPhone });
       setEditing(false);
     } catch (err) {
       notify('Update failed', err?.message || 'Could not update profile.');
@@ -137,7 +186,14 @@ export function ProfileScreen({ navigation }) {
             {user.phone ? <View style={s.line}><Icon name="phone-outline" size={14} color={C.text2} /><Text style={{ fontSize: 13, color: C.text2 }}>{user.phone}</Text></View> : null}
             {user.email ? <View style={s.line}><Icon name="email-outline" size={14} color={C.text2} /><Text style={{ fontSize: 13, color: C.text2 }} numberOfLines={1}>{user.email}</Text></View> : null}
           </View>
-          <Pressable onPress={() => { setFullName(user.fullName || user.name); setEmail(user.email || ''); setPhone(String(user.rawPhone || '').replace(/\D/g, '').slice(-10)); setEditing((v) => !v); }}>
+          <Pressable onPress={() => {
+            const currentName = user.fullName || user.full_name || user.name || '';
+            const isPlaceholder = ['DawaDash Customer', 'DawaDash User', user.email].includes(currentName);
+            setFullName(isPlaceholder ? '' : currentName);
+            setEmail(user.email || '');
+            setPhone(String(user.rawPhone || '').replace(/\D/g, '').slice(-10));
+            setEditing((v) => !v);
+          }}>
             <Icon name={editing ? 'close' : 'pencil-outline'} size={20} color={C.primaryDark} />
           </Pressable>
         </View>
@@ -154,7 +210,7 @@ export function ProfileScreen({ navigation }) {
         <Pressable accessibilityRole="button" onPress={() => goTab('Medicines')} style={s.area}>
           <Icon name="map-marker-outline" size={18} color={C.primaryDark} />
           <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 10, fontWeight: '700', color: C.muted, letterSpacing: 0.6 }}>DISCOVERY AREA</Text>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: C.muted, letterSpacing: 0.6 }}>DISCOVERY AREA</Text>
             <Text style={{ fontSize: 14, fontWeight: '600' }}>{activeLocationLabel}</Text>
           </View>
           <Text style={{ fontSize: 12, fontWeight: '700', color: C.primaryDark }}>Change</Text>
@@ -188,7 +244,7 @@ export function ProfileScreen({ navigation }) {
                 style={[s.locChip, { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginVertical: 2, backgroundColor: pinnedCoords ? C.primaryBg : C.card }]}
               >
                 <Icon name={pinnedCoords ? 'crosshairs-gps' : 'map-marker-radius-outline'} size={14} color={C.primaryDark} />
-                <Text style={{ fontSize: 11, fontWeight: '700', color: C.primaryDark }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: C.primaryDark }}>
                   {pinnedCoords ? `Pinned: ${pinnedPlaceLabel || 'Current location'}` : 'Pin delivery location (GPS)'}
                 </Text>
               </Pressable>
@@ -207,8 +263,8 @@ export function ProfileScreen({ navigation }) {
                 </Text>
               </View>
               {!addr.isDefault && (
-                <Pressable onPress={() => saveAddress({ isDefault: true }, addr.id)} style={{ padding: 6 }}>
-                  <Text style={{ fontSize: 11, fontWeight: '700', color: C.primaryDark }}>Make default</Text>
+                <Pressable accessibilityRole="button" onPress={() => saveAddress({ isDefault: true }, addr.id)} style={{ padding: 6 }}>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: C.primaryDark }}>Make default</Text>
                 </Pressable>
               )}
               <Pressable accessibilityLabel={`Delete ${addr.label}`} onPress={() => removeAddress(addr.id)} style={{ padding: 6 }}>
@@ -223,17 +279,66 @@ export function ProfileScreen({ navigation }) {
       </View>
 
       <View>
-        <SectionTitle icon="clipboard-list-outline" title="Orders & prescriptions" />
+        <SectionTitle
+          icon="stethoscope"
+          title={t('myQuestions')}
+          right={
+            <Pressable accessibilityRole="button" onPress={() => setPharmOpen(true)} style={{ padding: 4 }}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: C.primaryDark }}>+ {t('askPharmacist')}</Text>
+            </Pressable>
+          }
+        />
+        <Card style={{ gap: 10 }}>
+          <Text style={{ fontSize: 12, fontWeight: '700', color: C.errText }}>{t('pharmacistEmergency')}</Text>
+          <Text style={{ fontSize: 12, color: C.text2 }}>{t('pharmacistHoursOnline')}</Text>
+          {(pharmacistQuestions || []).length === 0 ? (
+            <Text style={{ fontSize: 12, color: C.muted }}>{t('noQuestionsYet')}</Text>
+          ) : (
+            pharmacistQuestions.map((q) => (
+              <View key={q.id} style={s.addrItem}>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: C.text }} numberOfLines={1}>
+                      {q.itemName || q.orderNumber || 'General question'}
+                    </Text>
+                    <Badge text={q.status} tone={q.status === 'ANSWERED' ? 'ok' : 'warn'} />
+                  </View>
+                  <Text style={{ fontSize: 13, color: C.text }}>{q.questionText}</Text>
+                  {q.replyText ? (
+                    <View style={{ backgroundColor: C.teal50, padding: 8, borderRadius: 10, marginTop: 2 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: C.primaryDark }}>Pharmacist:</Text>
+                      <Text style={{ fontSize: 13, color: C.text }}>{q.replyText}</Text>
+                    </View>
+                  ) : (
+                    <Text style={{ fontSize: 12, color: C.muted }}>{t('awaitingReply')}</Text>
+                  )}
+                </View>
+              </View>
+            ))
+          )}
+        </Card>
+      </View>
+
+      <View>
+        <SectionTitle icon="clipboard-list-outline" title="Orders & preferences" />
         <Card style={{ padding: 6 }}>
+          <Row
+            icon="translate"
+            title={language === 'en' ? 'Language: English' : 'भाषा: हिन्दी'}
+            sub="English / हिन्दी"
+            onPress={() => setLanguage(language === 'en' ? 'hi' : 'en')}
+            right={<Badge text={t('languageToggle')} tone="mint" />}
+          />
           <Row icon="clipboard-check-outline" title="My orders & status" sub={orders.length ? `${orders.length} order${orders.length > 1 ? 's' : ''} placed` : 'No orders yet'} onPress={() => goTab('Orders')} />
-          <Row icon="history" title="Past prescriptions" sub="Request a refill from a saved prescription" onPress={() => navigation.navigate('Refills')} />
-          <Row icon="line-scan" title="Upload a prescription" sub="Camera photo or PDF" onPress={() => navigation.navigate('Scanner')} />
-          <Row icon="flask-outline" title="Lab bookings" sub={labBookings.length ? `${labBookings.length} booking request${labBookings.length > 1 ? 's' : ''}` : 'Book a diagnostic test'} onPress={() => goTab('Labs')} />
+          <Row icon="history" title={t('myMedicines')} sub="Reorder past items to cart & set reminders" onPress={() => navigation.navigate('Refills')} />
+          <Row icon="line-scan" title={t('uploadPrescription')} sub="Camera photo or PDF" onPress={() => navigation.navigate('Scanner')} />
+          <Row icon="flask-outline" title={t('labsCardTitle')} sub={t('labsCardSub')} onPress={() => navigation.navigate('Labs')} />
         </Card>
       </View>
 
       <Btn title={`Log out of ${BRAND.brand.name}`} icon="logout" variant="danger"
         onPress={() => confirmAction('Log out?', `Signed in as ${user.email || user.phone || user.name}.`, 'Log out', () => { logout(); navigation.popTo('Main'); })} />
+      <AskPharmacistModal visible={pharmOpen} onClose={() => setPharmOpen(false)} />
     </ScrollView>
   );
 }

@@ -1,139 +1,194 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Badge, Btn, Card, Footer, FulfillmentChoice, Icon, notify, T, Text } from '../ui';
+import { Badge, Btn, Card, Footer, Icon, notify, T, Text } from '../ui';
 import { useApp } from '../store';
+import { useTranslation } from '../i18n';
 import { useRequireLogin } from '../useRequireLogin';
 import { BRAND, C } from '../theme';
+import { buildReorderPlan } from '../utils/trustHelpers.mjs';
 
 export function RefillsScreen({ navigation }) {
-  const { user, orders, listOrders, selectedAddressId, placeOrder } = useApp();
-  const [busy, setBusy] = useState(false);
-  const [fulfillmentMode, setFulfillmentMode] = useState('store_delivery');
-  const [selectedId, setSelectedId] = useState(null);
+  const {
+    user, orders, listOrders, medicines, setQty, selectedRetailer, selectRetailer,
+    refillReminders, loadRefillReminders, saveRefillReminder, removeRefillReminder,
+  } = useApp();
+  const { t } = useTranslation();
+  const [busyItemId, setBusyItemId] = useState(null);
   const requireLogin = useRequireLogin();
 
   useEffect(() => {
     if (user) {
       void listOrders().catch(() => undefined);
+      void loadRefillReminders().catch(() => undefined);
     }
-  }, [user, listOrders]);
+  }, [user, listOrders, loadRefillReminders]);
 
   const refillableOrders = (orders || []).filter((o) => Array.isArray(o.items) && o.items.length > 0);
-  const selected = refillableOrders.find((o) => o.id === selectedId);
+  const reminderByItem = new Map((refillReminders || []).map((r) => [r.itemId, r]));
 
-  const requestRefill = async () => {
-    if (!selected) return;
-    if (!fulfillmentMode) {
-      notify('Choose delivery or pickup', 'Select how you would like to receive your refill.');
+  const catalogById = new Map((medicines || []).map((m) => [m.itemId || m.id, m]));
+
+  const handleReorderToCart = (order) => {
+    const storeId = order.retailer?.id || order.store?.id || order.storeId || order.retailerId;
+    const sameStore = selectedRetailer?.id && selectedRetailer.id === storeId;
+    const plan = buildReorderPlan(order, sameStore ? catalogById : null);
+
+    if (!plan.added.length) {
+      notify('Items unavailable', 'None of the items from this order are currently in stock here. Browse medicines to pick an alternative.');
       return;
     }
-    if (!requireLogin('Log in to request a refill.')) return;
-    if (fulfillmentMode === 'store_delivery' && !selectedAddressId) {
-      notify('Delivery address required', 'Add or select a saved delivery address in Cart & Rx first.');
-      navigation.navigate('Main', { screen: 'Cart' });
-      return;
+
+    if (storeId && selectedRetailer?.id !== storeId) {
+      selectRetailer(storeId, { resetCart: true });
     }
-    setBusy(true);
+    for (const entry of plan.added) {
+      setQty(entry.id, entry.qty, storeId || selectedRetailer?.id);
+    }
+
+    const extra = [
+      plan.unavailable.length ? `${plan.unavailable.length} item(s) out of stock were skipped.` : '',
+      plan.requiresRxCheck ? 'Please review prescription status in Cart before checkout.' : '',
+    ].filter(Boolean).join(' ');
+
+    notify('Added to cart', `${plan.added.length} item(s) added to your cart.${extra ? ` ${extra}` : ''}`);
+    navigation.navigate('Main', { screen: 'Cart' });
+  };
+
+  const handleToggleReminder = async (item, storeId) => {
+    if (!requireLogin('Log in to set a refill reminder.')) return;
+    const itemId = item.itemId || item.medicineId;
+    if (!itemId) return;
+    setBusyItemId(itemId);
     try {
-      await placeOrder({
-        retailerId: selected.retailer?.id,
-        fulfillmentMode,
-        addressId: fulfillmentMode === 'store_delivery' ? selectedAddressId : undefined,
-        prescriptionId: selected.prescriptionId || null,
-        items: selected.items.map((item) => ({ medicineId: item.medicineId, quantity: item.quantity || 1 })),
-      });
-      navigation.navigate('Main', { screen: 'Orders' });
-    } catch (error) {
-      notify('Refill request failed', error.message || 'Please try again.');
+      const existing = reminderByItem.get(itemId);
+      if (existing) {
+        await removeRefillReminder(existing.id);
+        notify('Reminder turned off', 'You will not receive refill reminders for this item.');
+      } else {
+        await saveRefillReminder({
+          itemId,
+          itemName: item.medicineName || item.name || itemId,
+          storeId: storeId || null,
+          intervalDays: 30,
+          active: true,
+        });
+        notify('Reminder set', 'We will remind you every 30 days. You are never charged automatically.');
+      }
+    } catch (err) {
+      notify('Could not update reminder', err?.message || 'Please try again.');
     } finally {
-      setBusy(false);
+      setBusyItemId(null);
     }
   };
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 24 }}>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 32 }}>
         <Card style={{ backgroundColor: C.teal50, borderColor: C.mint }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Icon name="history" size={20} color={C.primaryDark} />
-            <Text style={{ fontSize: 16, fontWeight: '700', color: C.primaryDark }}>{BRAND.brand.disclaimers.refillRecordsTitle}</Text>
+            <Icon name="pill" size={20} color={C.primaryDark} />
+            <Text style={{ fontSize: 16, fontWeight: '700', color: C.primaryDark }}>{t('refillsBannerTitle')}</Text>
           </View>
-          <Text style={{ fontSize: 12, color: C.text2, marginTop: 4 }}>{BRAND.brand.disclaimers.refillRecords}</Text>
+          <Text style={{ fontSize: 13, color: C.text2, marginTop: 4, lineHeight: 19 }}>{t('refillsBannerSub')}</Text>
+          <Text style={{ fontSize: 12, color: C.muted, marginTop: 4 }}>{BRAND.brand.disclaimers.refillRecordsTitle}</Text>
         </Card>
 
         {!user ? (
           <Card style={{ alignItems: 'center', padding: 24, gap: 10 }}>
             <Icon name="account-lock-outline" size={36} color={C.primaryDark} />
-            <Text style={{ fontSize: 16, fontWeight: '700' }}>Sign in to view past prescriptions</Text>
-            <T style={{ textAlign: 'center' }}>Your past pharmacy orders and approved prescriptions appear here for one-tap refills.</T>
-            <Btn title="Log in" icon="login" onPress={() => navigation.navigate('Login')} />
+            <Text style={{ fontSize: 16, fontWeight: '700' }}>Sign in to see your medicines</Text>
+            <T style={{ textAlign: 'center' }}>Your past orders appear here so you can refill to your cart or set optional reminders.</T>
+            <Btn title={t('login')} icon="login" onPress={() => navigation.navigate('Login')} />
           </Card>
         ) : refillableOrders.length === 0 ? (
           <Card style={{ alignItems: 'center', padding: 24, gap: 10 }}>
             <Icon name="clipboard-text-clock-outline" size={36} color={C.primaryDark} />
             <Text style={{ fontSize: 16, fontWeight: '700' }}>No past orders to refill yet</Text>
-            <T style={{ textAlign: 'center' }}>Once you place an order with a verified pharmacy, it will be saved here for easy repeat ordering.</T>
-            <Btn title="Browse medicines" icon="magnify" onPress={() => navigation.navigate('Main', { screen: 'Medicines' })} />
+            <T style={{ textAlign: 'center' }}>Once you place an order with a verified pharmacy, it appears here for one-tap reorder.</T>
+            <Btn title={t('browseMedicines')} icon="magnify" onPress={() => navigation.navigate('Main', { screen: 'Medicines' })} />
           </Card>
         ) : (
-          <>
-            {refillableOrders.map((order) => {
-              const on = order.id === selectedId;
-              const dateLabel = order.createdAt ? new Date(order.createdAt).toLocaleDateString() : BRAND.brand.disclaimers.refillRecordDate;
-              return (
-                <Pressable key={order.id} accessibilityRole="radio" accessibilityState={{ checked: on }}
-                  onPress={() => setSelectedId(on ? null : order.id)} style={[s.card, on && s.cardOn]}>
-                  <View style={{ flexDirection: 'row', gap: 14 }}>
-                    <View style={s.thumb}><Icon name="file-document-outline" size={34} color={C.primary} /></View>
-                    <View style={{ flex: 1 }}>
-                      <Badge text={`${BRAND.brand.disclaimers.refillSampleLabel} • ${order.items.length} item${order.items.length > 1 ? 's' : ''}`} tone="ok" />
-                      <Text style={{ fontSize: 18, fontWeight: '700', marginTop: 6 }}>
-                        {order.prescriptionRequired ? BRAND.brand.disclaimers.refillRepeatPrescription : BRAND.brand.disclaimers.refillSamplePrescription}
-                      </Text>
-                      <Text style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>
-                        {order.orderNumber} · {order.retailer?.pharmacyName || 'Verified pharmacy'} · {dateLabel}
-                      </Text>
-                    </View>
-                    <View style={[s.check, on && { backgroundColor: C.primaryDark, borderColor: C.primaryDark }]}>
-                      {on ? <Icon name="check" size={18} color={C.white} /> : null}
-                    </View>
+          refillableOrders.map((order) => {
+            const storeId = order.retailer?.id || order.store?.id || order.storeId || order.retailerId;
+            const dateLabel = order.createdAt
+              ? new Date(order.createdAt).toLocaleDateString()
+              : BRAND.brand.disclaimers.refillRecordDate;
+            const kindLabel = order.prescriptionRequired
+              ? BRAND.brand.disclaimers.refillRepeatPrescription
+              : BRAND.brand.disclaimers.refillSamplePrescription;
+            return (
+              <Card key={order.id} style={s.card}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 16, fontWeight: '800', color: C.text }}>
+                      {order.retailer?.pharmacyName || order.storeName || kindLabel}
+                    </Text>
+                    <Text style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>
+                      {order.orderNumber}{dateLabel ? ` · ${dateLabel}` : ''} · {kindLabel}
+                    </Text>
                   </View>
-                  <View style={s.meds}>
-                    {order.items.map((item) => (
-                      <View key={item.id || item.medicineId} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                        <Icon name="medical-bag" size={16} color={C.primaryDark} />
-                        <Text style={{ flex: 1, fontSize: 13, fontWeight: '600' }}>{item.medicineName}</Text>
-                        <Text style={{ fontSize: 12, color: C.text2 }}>Qty {item.quantity}</Text>
-                      </View>
-                    ))}
-                  </View>
-                </Pressable>
-              );
-            })}
+                  {order.prescriptionRequired ? <Badge text="Rx" tone="err" /> : <Badge text="OTC" tone="ok" />}
+                </View>
 
-            <FulfillmentChoice value={fulfillmentMode} onChange={setFulfillmentMode} title="How would you like the refill?" />
-          </>
+                <View style={s.meds}>
+                  {order.items.map((item) => {
+                    const itemId = item.itemId || item.medicineId;
+                    const rem = reminderByItem.get(itemId);
+                    const busy = busyItemId === itemId;
+                    return (
+                      <View key={item.id || itemId} style={s.medRow}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ fontSize: 14, fontWeight: '600', color: C.text }}>
+                            {item.medicineName || item.name}
+                          </Text>
+                          <Text style={{ fontSize: 12, color: C.text2 }}>Qty {item.quantity}</Text>
+                        </View>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={rem ? t('removeReminder') : t('remindMe30')}
+                          disabled={busy}
+                          onPress={() => { void handleToggleReminder(item, storeId); }}
+                          style={[s.remBtn, rem && s.remBtnOn]}
+                        >
+                          <Icon name={rem ? 'bell-check' : 'bell-outline'} size={16} color={rem ? C.primaryDark : C.text2} />
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: rem ? C.primaryDark : C.text2 }}>
+                            {rem ? t('reminderActive', { days: rem.intervalDays }) : t('remindMe30')}
+                          </Text>
+                        </Pressable>
+                      </View>
+                    );
+                  })}
+                </View>
+
+                <Btn
+                  title={t('reorderToCart')}
+                  icon="cart-plus"
+                  accessibilityLabel={`${t('reorderToCart')} ${order.orderNumber}`}
+                  onPress={() => handleReorderToCart(order)}
+                  style={{ marginTop: 12, minHeight: 48 }}
+                />
+              </Card>
+            );
+          })
         )}
       </ScrollView>
-      {refillableOrders.length > 0 && (
-        <Footer>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 12, color: C.muted }}>Selected order</Text>
-              <Text style={{ fontSize: 18, fontWeight: '700' }}>{selected ? selected.orderNumber : 'None selected'}</Text>
-            </View>
-            <Btn title={busy ? 'Saving…' : 'Request refill'} icon="arrow-right" disabled={busy || !selected} onPress={requestRefill} />
-          </View>
-        </Footer>
-      )}
+      <Footer>
+        <Text style={{ fontSize: 12, color: C.text2, textAlign: 'center' }}>
+          Reordering adds items to your cart only. Prescription validity and final prices are always checked before checkout.
+        </Text>
+      </Footer>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  card: { backgroundColor: C.white, borderRadius: 20, padding: 16, borderWidth: 1.5, borderColor: C.border },
-  cardOn: { borderColor: C.primary, backgroundColor: C.teal50 },
-  thumb: { width: 72, height: 88, borderRadius: 10, backgroundColor: C.well, borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' },
-  check: { width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: C.border, alignItems: 'center', justifyContent: 'center' },
-  meds: { gap: 8, marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderColor: C.border },
+  card: { backgroundColor: C.white, borderRadius: 20, padding: 16, borderWidth: 1, borderColor: C.border },
+  meds: { gap: 10, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderColor: C.border },
+  medRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
+  remBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    paddingHorizontal: 10, paddingVertical: 8, minHeight: 40,
+    borderRadius: 999, borderWidth: 1, borderColor: C.border, backgroundColor: C.highlight,
+  },
+  remBtnOn: { borderColor: C.primary, backgroundColor: C.teal50 },
 });
