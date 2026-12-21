@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { C } from '../theme';
 import { Icon } from '../ui';
 
@@ -59,18 +59,25 @@ export function resolveLocalProductImage(item) {
 
 export function ProductThumb({ item, size = 64, iconSize = 28, iconColor = C.primary, style, onPress }) {
   const [failedUri, setFailedUri] = useState(null);
+  const [expanded, setExpanded] = useState(false);
   const remoteUri = item?.imageUrl && item.imageUrl !== failedUri ? item.imageUrl : null;
   const localAsset = resolveLocalProductImage(item);
   const source = remoteUri ? { uri: remoteUri } : localAsset;
 
   const handlePress = () => {
-    if (onPress && source) onPress(item);
+    if (onPress) onPress(item);
   };
 
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={item?.name || 'Product image'} onPress={handlePress}>
-      <View style={[s.wrap, { width: size, height: size }, style, source && s.withImage]}>
-        {source ? (
+  const openExpanded = () => {
+    if (source) setExpanded(true);
+  };
+
+  const closeExpanded = () => setExpanded(false);
+
+  const thumb = (
+    <View style={[s.wrap, { width: size, height: size }, style, source && s.withImage]}>
+      {source ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`View ${item?.name || 'product'} image`} onPress={openExpanded}>
           <Image
             source={source}
             style={s.img}
@@ -81,11 +88,36 @@ export function ProductThumb({ item, size = 64, iconSize = 28, iconColor = C.pri
               if (remoteUri) setFailedUri(remoteUri);
             }}
           />
-        ) : (
+        </Pressable>
+      ) : (
+        <Pressable accessibilityRole="button" accessibilityLabel={item?.name || 'Product image'} onPress={handlePress}>
           <Icon name={item?.icon || 'pill'} size={iconSize} color={iconColor} />
-        )}
-      </View>
-    </Pressable>
+        </Pressable>
+      )}
+    </View>
+  );
+
+  return (
+    <>
+      {source ? thumb : (
+        <Pressable accessibilityRole="button" accessibilityLabel={item?.name || 'Product image'} onPress={handlePress}>
+          {thumb}
+        </Pressable>
+      )}
+
+      {expanded && source ? (
+        <Modal transparent visible animationType="fade" onRequestClose={closeExpanded}>
+          <Pressable style={s.modalBackdrop} accessibilityLabel="Close image" onPress={closeExpanded} />
+          <View style={s.modalBox}>
+            <Pressable accessibilityLabel="Close image" onPress={closeExpanded} style={s.close}>
+              <Icon name="close-outline" size={24} color={C.text} />
+            </Pressable>
+            <Image source={source} style={s.modalImage} resizeMode="contain" accessibilityLabel={item?.name || 'Product image'} />
+            <Text style={s.modalLabel}>{item?.name || 'Product image'}</Text>
+          </View>
+        </Modal>
+      ) : null}
+    </>
   );
 }
 
@@ -106,5 +138,40 @@ const s = StyleSheet.create({
   img: {
     width: '100%',
     height: '100%',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalBox: {
+    position: 'absolute',
+    top: 0, left: 0, right: 0, bottom: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+  },
+  close: {
+    position: 'absolute',
+    top: 8, right: 8,
+    zIndex: 5,
+    backgroundColor: 'rgba(255,255,255,0.9)',
+    borderRadius: 22,
+    padding: 6,
+  },
+  modalImage: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'contain',
+    backgroundColor: C.white,
+    borderRadius: 12,
+  },
+  modalLabel: {
+    marginTop: 8,
+    fontSize: 14,
+    fontWeight: '700',
+    color: C.text,
+    textAlign: 'center',
   },
 });
