@@ -89,6 +89,7 @@ const typeBadge = (m) => (m.prescriptionRequired ? ['err', 'Rx Required', 'presc
 function MedCard({ m, onAskPharmacist }) {
   const { cart, setQty, selectedRetailer, selectRetailer, count } = useApp();
   const { t } = useTranslation();
+  const navigation = useNavigation();
   const [showAlternatives, setShowAlternatives] = useState(false);
   const q = cart[m.id] || 0;
   const substitutes = m.equivalents || [];
@@ -129,7 +130,7 @@ function MedCard({ m, onAskPharmacist }) {
   return (
     <Card style={{ marginBottom: 14, padding: 14 }}>
       <View style={{ flexDirection: 'row', gap: 12 }}>
-        <ProductThumb item={m} size={64} iconSize={30} style={c.thumb} />
+        <ProductThumb item={m} size={64} iconSize={30} style={c.thumb} onPress={() => navigation.navigate('ProductDetails', { item: m })} />
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6 }}>
             <Text style={{ flex: 1, fontSize: 12, fontWeight: '700', color: C.primary, letterSpacing: 0.3 }} numberOfLines={2}>

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { C } from '../theme';
 import { Icon } from '../ui';
 
@@ -57,29 +57,35 @@ export function resolveLocalProductImage(item) {
   return null;
 }
 
-export function ProductThumb({ item, size = 64, iconSize = 28, iconColor = C.primary, style }) {
+export function ProductThumb({ item, size = 64, iconSize = 28, iconColor = C.primary, style, onPress }) {
   const [failedUri, setFailedUri] = useState(null);
   const remoteUri = item?.imageUrl && item.imageUrl !== failedUri ? item.imageUrl : null;
   const localAsset = resolveLocalProductImage(item);
   const source = remoteUri ? { uri: remoteUri } : localAsset;
 
+  const handlePress = () => {
+    if (onPress && source) onPress(item);
+  };
+
   return (
-    <View style={[s.wrap, { width: size, height: size }, style, source && s.withImage]}>
-      {source ? (
-        <Image
-          source={source}
-          style={s.img}
-          resizeMode="contain"
-          accessibilityLabel={item?.name || 'Product image'}
-          accessibilityIgnoresInvertColors
-          onError={() => {
-            if (remoteUri) setFailedUri(remoteUri);
-          }}
-        />
-      ) : (
-        <Icon name={item?.icon || 'pill'} size={iconSize} color={iconColor} />
-      )}
-    </View>
+    <Pressable accessibilityRole="button" accessibilityLabel={item?.name || 'Product image'} onPress={handlePress}>
+      <View style={[s.wrap, { width: size, height: size }, style, source && s.withImage]}>
+        {source ? (
+          <Image
+            source={source}
+            style={s.img}
+            resizeMode="contain"
+            accessibilityLabel={item?.name || 'Product image'}
+            accessibilityIgnoresInvertColors
+            onError={() => {
+              if (remoteUri) setFailedUri(remoteUri);
+            }}
+          />
+        ) : (
+          <Icon name={item?.icon || 'pill'} size={iconSize} color={iconColor} />
+        )}
+      </View>
+    </Pressable>
   );
 }
 
