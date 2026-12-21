@@ -63,56 +63,55 @@ export function ProductThumb({ item, size = 64, iconSize = 28, iconColor = C.pri
   const remoteUri = item?.imageUrl && item.imageUrl !== failedUri ? item.imageUrl : null;
   const localAsset = resolveLocalProductImage(item);
   const source = remoteUri ? { uri: remoteUri } : localAsset;
+  const hasImage = Boolean(source);
 
   const handlePress = () => {
     if (onPress) onPress(item);
   };
 
   const openExpanded = () => {
-    if (source) setExpanded(true);
+    if (hasImage) setExpanded(true);
+    else handlePress();
   };
 
   const closeExpanded = () => setExpanded(false);
 
-  const thumb = (
-    <View style={[s.wrap, { width: size, height: size }, style, source && s.withImage]}>
-      {source ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`View ${item?.name || 'product'} image`} onPress={openExpanded}>
-          <Image
-            source={source}
-            style={s.img}
-            resizeMode="contain"
-            accessibilityLabel={item?.name || 'Product image'}
-            accessibilityIgnoresInvertColors
-            onError={() => {
-              if (remoteUri) setFailedUri(remoteUri);
-            }}
-          />
-        </Pressable>
-      ) : (
-        <Pressable accessibilityRole="button" accessibilityLabel={item?.name || 'Product image'} onPress={handlePress}>
-          <Icon name={item?.icon || 'pill'} size={iconSize} color={iconColor} />
-        </Pressable>
-      )}
-    </View>
-  );
+  const viewDetails = () => {
+    closeExpanded();
+    handlePress();
+  };
 
   return (
     <>
-      {source ? thumb : (
-        <Pressable accessibilityRole="button" accessibilityLabel={item?.name || 'Product image'} onPress={handlePress}>
-          {thumb}
-        </Pressable>
-      )}
+      <Pressable accessibilityRole="button" accessibilityLabel={item?.name || 'Product image'} onPress={openExpanded}>
+        <View style={[s.wrap, { width: size, height: size }, style, hasImage && s.withImage]}>
+          {hasImage ? (
+            <Image
+              source={source}
+              style={s.img}
+              resizeMode="contain"
+              accessibilityLabel={item?.name || 'Product image'}
+              accessibilityIgnoresInvertColors
+              onError={() => {
+                if (remoteUri) setFailedUri(remoteUri);
+              }}
+            />
+          ) : (
+            <Icon name={item?.icon || 'pill'} size={iconSize} color={iconColor} />
+          )}
+        </View>
+      </Pressable>
 
-      {expanded && source ? (
+      {expanded && hasImage ? (
         <Modal transparent visible animationType="fade" onRequestClose={closeExpanded}>
           <Pressable style={s.modalBackdrop} accessibilityLabel="Close image" onPress={closeExpanded} />
           <View style={s.modalBox}>
             <Pressable accessibilityLabel="Close image" onPress={closeExpanded} style={s.close}>
               <Icon name="close-outline" size={24} color={C.text} />
             </Pressable>
-            <Image source={source} style={s.modalImage} resizeMode="contain" accessibilityLabel={item?.name || 'Product image'} />
+            <Pressable accessibilityLabel={`View ${item?.name || 'product'} details`} onPress={viewDetails}>
+              <Image source={source} style={s.modalImage} resizeMode="contain" accessibilityLabel={item?.name || 'Product image'} />
+            </Pressable>
             <Text style={s.modalLabel}>{item?.name || 'Product image'}</Text>
           </View>
         </Modal>
