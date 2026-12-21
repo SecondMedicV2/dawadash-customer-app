@@ -9,6 +9,7 @@ export const linking = {
       Main: {
         screens: {
           Medicines: '',
+          'Lab Tests': 'labs',
           Cart: 'cart',
           Orders: 'orders',
           Profile: 'profile',
@@ -16,7 +17,7 @@ export const linking = {
       },
       Scanner: 'scanner',
       Refills: 'refills',
-      Labs: 'labs',
+      Labs: 'lab-booking',
       Login: 'login',
       Otp: 'otp',
     },

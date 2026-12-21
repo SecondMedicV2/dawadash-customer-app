@@ -150,7 +150,9 @@ export function Btn({ title, onPress, icon, variant = 'primary', disabled, style
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel || (typeof title === 'string' ? title : undefined)}
       accessibilityState={{ disabled: Boolean(disabled) }} onPress={onPress} disabled={disabled}
-      style={({ pressed }) => [s.btn, small && s.btnSm, tone[0], pressed && { transform: [{ scale: 0.98 }] }, disabled && { opacity: 0.5 }, style]}>
+      style={({ pressed, hovered }) => [s.btn, small && s.btnSm, tone[0],
+        hovered && !disabled && variant === 'primary' && { backgroundColor: C.deep },
+        pressed && { opacity: 0.85 }, disabled && { opacity: 0.5 }, style]}>
       <Text style={[s.btnT, small && { fontSize: 13 }, { color: tone[1] }]}>{title}</Text>
       {icon ? <Icon name={icon} color={tone[1]} size={small ? 16 : 20} /> : null}
     </Pressable>
@@ -230,7 +232,7 @@ export function Stepper({ qty, onChange }) {
 }
 
 const s = StyleSheet.create({
-  btn: { height: 50, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 18 },
+  btn: { height: 50, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 18 },
   btnSm: { height: 40, borderRadius: 10, paddingHorizontal: 14 },
   btnP: { backgroundColor: C.primaryDark },
   btnS: { borderWidth: 1.5, borderColor: C.primary, backgroundColor: C.white },

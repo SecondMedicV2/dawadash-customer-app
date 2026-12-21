@@ -5,13 +5,12 @@ import { Header } from './Catalog';
 import { useApp } from '../store';
 import { inrPaise } from '../apiClient';
 import { useRequireLogin } from '../useRequireLogin';
-import { DemoBanner } from '../components/DemoBanner';
 import { LAB_TESTS, CHECKUP_PACKAGES } from '../localData';
 import { BRAND, C } from '../theme';
 
 export function LabsScreen({ navigation }) {
   const {
-    user, labBookings, loadLabBookings, placeLabBooking, demoMode,
+    user, labBookings, loadLabBookings, placeLabBooking,
   } = useApp();
   const requireLogin = useRequireLogin();
   const [tab, setTab] = useState('home');
@@ -124,7 +123,6 @@ export function LabsScreen({ navigation }) {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <Header />
-      {demoMode ? <DemoBanner /> : null}
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 80 }}>
         <View style={{ gap: 12 }}>
           <View style={s.tabRow}>

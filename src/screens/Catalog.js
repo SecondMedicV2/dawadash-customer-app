@@ -14,6 +14,7 @@ import { AskPharmacistModal } from '../components/AskPharmacistModal';
 import { DemoBanner } from '../components/DemoBanner';
 import { OfflineBanner, SkeletonCard } from '../components/NetworkAndSkeleton';
 import { ProductThumb } from '../components/ProductThumb';
+import { CareHomeIntro } from '../components/CareHomeIntro';
 import { daysUntil, formatBatchExpiry, fuzzyMatchMedicine } from '../utils/trustHelpers.mjs';
 import { notify } from '../ui';
 
@@ -46,6 +47,7 @@ export function Header() {
   const isGps = activeLocation?.source === 'gps';
 
   return (
+    <>
     <View style={[h.row, { paddingTop: Math.max(insets.top, 12) + 4 }]}>
       <View style={{ flex: 1 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -76,8 +78,9 @@ export function Header() {
             <Text style={{ fontWeight: '700', color: C.primaryDark, fontSize: 13 }}>{t('login')}</Text>
           </Pressable>
         )}
-      {demoMode ? <DemoBanner /> : null}
-      </View>
+    </View>
+    {demoMode ? <DemoBanner /> : null}
+    </>
   );
 }
 
@@ -383,6 +386,7 @@ export function CatalogScreen({ navigation }) {
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View>
+            {!q.trim() && f === 0 ? <CareHomeIntro navigation={navigation} /> : null}
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                 <Icon name="map-marker-radius-outline" size={16} color={C.text2} />
@@ -462,7 +466,7 @@ export function CatalogScreen({ navigation }) {
 
             {/* Nearby verified pharmacies */}
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-              <Text style={{ fontSize: 14, fontWeight: '700' }}>Verified pharmacies near you</Text>
+              <Text style={{ fontSize: 17, fontWeight: '800', flex: 1 }}>Verified pharmacies near you</Text>
               {retailersLoading ? <ActivityIndicator size="small" color={C.primary} /> : (
                 <Text style={{ fontSize: 12, color: C.muted }}>{retailers.length} active store{retailers.length === 1 ? '' : 's'}</Text>
               )}

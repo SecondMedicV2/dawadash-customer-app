@@ -38,7 +38,7 @@ function Tabs() {
   const { t } = useTranslation();
   const icons = {
     Medicines: 'medical-bag',
-    Labs: 'flask-outline',
+    'Lab Tests': 'flask-outline',
     Cart: 'shopping-outline',
     Orders: 'clipboard-check-outline',
     Profile: 'account-circle-outline',
@@ -57,15 +57,18 @@ function Tabs() {
         headerShown: false,
         tabBarActiveTintColor: C.primaryDark,
         tabBarInactiveTintColor: C.muted,
-        tabBarLabelStyle: { fontSize: 12, fontFamily: F.b7, marginTop: -2 },
+        tabBarLabelStyle: { fontSize: 11, fontFamily: F.b7, marginTop: 1 },
         tabBarAccessibilityLabel: labels[route.name] || route.name,
         tabBarIcon: ({ color, focused }) => (
-          <View style={{ alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name={icons[route.name]} color={color} size={focused ? 24 : 22} />
+          <View style={{
+            alignItems: 'center', justifyContent: 'center', width: 48, height: 30,
+            borderRadius: 16, backgroundColor: focused ? C.mint : 'transparent',
+          }}>
+            <Icon name={icons[route.name]} color={color} size={22} />
           </View>
         ),
         tabBarStyle: {
-          height: 66,
+          height: 70,
           paddingBottom: 8,
           paddingTop: 6,
           borderTopColor: C.border,
@@ -253,7 +256,7 @@ export default function App() {
       // 3. If tab navigator is on a secondary tab (Cart, Orders, Profile), navigate back to Medicines tab
       if (navigationRef.isReady()) {
         const currentRoute = navigationRef.getCurrentRoute()?.name;
-        if (currentRoute && currentRoute !== 'Medicines' && ['Cart', 'Orders', 'Profile', 'Labs'].includes(currentRoute)) {
+        if (currentRoute && currentRoute !== 'Medicines' && ['Cart', 'Orders', 'Profile', 'Lab Tests'].includes(currentRoute)) {
           navigationRef.navigate('Medicines');
           return true;
         }

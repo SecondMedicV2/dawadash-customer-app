@@ -35,6 +35,7 @@ test('linking configuration maps all customer tab and stack routes for back navi
   assert.ok(linking.prefixes.length >= 2);
   const mainScreens = linking.config.screens.Main.screens;
   assert.equal(mainScreens.Medicines, '');
+  assert.equal(mainScreens['Lab Tests'], 'labs');
   assert.equal(mainScreens.Cart, 'cart');
   assert.equal(mainScreens.Orders, 'orders');
   assert.equal(mainScreens.Profile, 'profile');
@@ -42,7 +43,7 @@ test('linking configuration maps all customer tab and stack routes for back navi
   const stackScreens = linking.config.screens;
   assert.equal(stackScreens.Scanner, 'scanner');
   assert.equal(stackScreens.Refills, 'refills');
-  assert.equal(stackScreens.Labs, 'labs');
+  assert.equal(stackScreens.Labs, 'lab-booking');
   assert.equal(stackScreens.Login, 'login');
   assert.equal(stackScreens.Otp, 'otp');
 });
