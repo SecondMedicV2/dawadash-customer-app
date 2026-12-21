@@ -10,6 +10,7 @@ import {
   normalizeUser,
   saveStoredSession,
 } from './apiClient';
+import { DEMO_USER } from './localData';
 import {
   formatAreaLabel,
   reverseGeocodePlace,
@@ -56,8 +57,8 @@ async function detectDeviceGps() {
   return { lat: pos.coords.latitude, lng: pos.coords.longitude };
 }
 
-export function AppProvider({ children, services = customerServices, api = customerApi }) {
-  const [user, setUserState] = useState(() => normalizeUser(loadStoredSession().user));
+export function AppProvider({ children, services = customerServices, api = customerApi, demoMode = false }) {
+  const [user, setUserState] = useState(() => (demoMode ? normalizeUser(DEMO_USER) : normalizeUser(loadStoredSession().user)));
   const [authReady, setAuthReady] = useState(false);
   const [cart, setCart] = useState({});
   const [cartRetailerId, setCartRetailerId] = useState(null);
@@ -81,6 +82,7 @@ export function AppProvider({ children, services = customerServices, api = custo
     };
   }, []);
   const [labBookings, setLabBookings] = useState([]);
+  const [subscriptions, setSubscriptions] = useState([]);
 
   // Live areas & dynamic location state (sources: 1. saved address -> 2. GPS -> 3. search place -> 4. /v2/areas)
   const [areas, setAreas] = useState([]);
@@ -170,6 +172,12 @@ export function AppProvider({ children, services = customerServices, api = custo
   }, [api]);
 
   const syncAuthenticatedSession = useCallback(async () => {
+    if (demoMode) {
+      saveStoredSession({ token: 'demo-token', expiresAt: null, user: DEMO_USER });
+      setUserState(normalizeUser(DEMO_USER));
+      await refreshCustomerData();
+      return true;
+    }
     const stored = loadStoredSession();
     const supaToken = await getSupabaseAccessToken();
     const token = supaToken || stored?.token;
@@ -194,11 +202,19 @@ export function AppProvider({ children, services = customerServices, api = custo
       setUserState(null);
       return false;
     }
-  }, [api, refreshCustomerData]);
+  }, [api, refreshCustomerData, demoMode]);
 
   // Verify stored Supabase session on startup and subscribe to OAuth sign-in events
   useEffect(() => {
     let active = true;
+    if (demoMode) {
+      void syncAuthenticatedSession().finally(() => {
+        if (active) setAuthReady(true);
+      });
+      return () => {
+        active = false;
+      };
+    }
     (async () => {
       try {
         await syncAuthenticatedSession();
@@ -220,7 +236,7 @@ export function AppProvider({ children, services = customerServices, api = custo
       active = false;
       authSub?.subscription?.unsubscribe();
     };
-  }, [syncAuthenticatedSession]);
+  }, [syncAuthenticatedSession, demoMode]);
 
   // Fetch nearby verified active pharmacies whenever active coordinates change
   const refreshNearbyRetailers = useCallback(async (locationQuery) => {
@@ -572,9 +588,10 @@ export function AppProvider({ children, services = customerServices, api = custo
 
   const fetchQuote = useCallback(async ({ fulfillmentMode, addressId, deliveryAddress, items }) => {
     const retailerId = cartRetailerId || selectedRetailerId;
-    if (!retailerId || !items?.length || !loadStoredSession().token) return null;
+    if (!retailerId || !items?.length) return null;
+    if (!loadStoredSession().token && !demoMode) return null;
     return api.quoteOrder({ retailerId, fulfillmentMode, addressId, deliveryAddress, items });
-  }, [api, cartRetailerId, selectedRetailerId]);
+  }, [api, cartRetailerId, selectedRetailerId, demoMode]);
 
   const placeOrder = useCallback(async ({
     retailerId: explicitRetailerId,
@@ -672,11 +689,54 @@ export function AppProvider({ children, services = customerServices, api = custo
     return res.orders || [];
   }, [api]);
 
-  const placeLabBooking = useCallback(async (testId) => {
-    const booking = await services.createLabBooking(testId);
+  const loadLabBookings = useCallback(async () => {
+    if (!api?.listLabBookings) return [];
+    const res = await api.listLabBookings().catch(() => ({ bookings: [] }));
+    const list = res.bookings || [];
+    setLabBookings(list);
+    return list;
+  }, [api]);
+
+  const placeLabBooking = useCallback(async (payload) => {
+    if (!api?.createLabBooking) throw new Error('Lab booking is not available.');
+    const res = await api.createLabBooking(payload);
+    const booking = res?.booking ?? res;
     setLabBookings((prev) => [booking, ...prev]);
     return booking;
-  }, [services]);
+  }, [api]);
+
+  const loadSubscriptions = useCallback(async () => {
+    if (!api?.listSubscriptions) return [];
+    const res = await api.listSubscriptions().catch(() => ({ subscriptions: [] }));
+    const list = res.subscriptions || [];
+    setSubscriptions(list);
+    return list;
+  }, [api]);
+
+  const startSubscription = useCallback(async (payload) => {
+    if (!api?.createSubscription) throw new Error('Subscriptions are not available.');
+    const res = await api.createSubscription(payload);
+    if (res?.subscription) setSubscriptions((prev) => [res.subscription, ...prev]);
+    return res?.subscription || null;
+  }, [api]);
+
+  const updateSubscription = useCallback(async (id, patch) => {
+    if (!api?.updateSubscription) throw new Error('Subscriptions are not available.');
+    const res = await api.updateSubscription(id, patch);
+    if (res?.subscription) {
+      setSubscriptions((prev) => prev.map((item) => (item.id === id ? res.subscription : item)));
+    }
+    return res?.subscription || null;
+  }, [api]);
+
+  const cancelSubscription = useCallback(async (id) => {
+    if (!api?.cancelSubscription) throw new Error('Subscriptions are not available.');
+    const res = await api.cancelSubscription(id);
+    if (res?.subscription) {
+      setSubscriptions((prev) => prev.map((item) => (item.id === id ? res.subscription : item)));
+    }
+    return res?.subscription || null;
+  }, [api]);
 
   const subscribeOrderStatus = useCallback((orderId, onStatusChange, onRiderLocation) => {
     const unsubRealtime = subscribeToOrderChannel(orderId, {
@@ -780,8 +840,15 @@ export function AppProvider({ children, services = customerServices, api = custo
     loadRefillReminders,
     saveRefillReminder,
     removeRefillReminder,
+    subscriptions,
+    loadSubscriptions,
+    startSubscription,
+    updateSubscription,
+    cancelSubscription,
     respondToSubstitution,
     labBookings,
+    loadLabBookings,
+    demoMode,
     areas,
     areasLoading,
     refreshAreas,

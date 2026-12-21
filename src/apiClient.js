@@ -148,6 +148,10 @@ export function mapOfferToMedicine(offer) {
     price,
     mrp,
     icon,
+    imageUrl: offer.imageUrl || offer.image_url || null,
+    isDevice: Boolean(offer.isDevice || offer.category === 'device'),
+    batchNumber: offer.batchNumber || offer.batch,
+    expiryDate: offer.expiryDate || offer.expiry,
     equivalents: Array.isArray(offer.equivalents) ? offer.equivalents.map(mapOfferToMedicine) : [],
   };
 }

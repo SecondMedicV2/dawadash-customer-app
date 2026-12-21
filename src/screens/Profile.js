@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Badge, Btn, Card, confirmAction, Icon, notify, SectionTitle, Text, TextInput } from '../ui';
 import { useApp } from '../store';
+import { DemoBanner } from '../components/DemoBanner';
 import { useTranslation } from '../i18n';
 import { inrPaise } from '../apiClient';
 import { BRAND, C, shadow2 } from '../theme';
@@ -38,7 +39,7 @@ export function ProfileScreen({ navigation }) {
     user, orders, labBookings, activeLocation, activeLocationLabel,
     coords, pickedPlace, selectedArea, areas, requestGpsLocation,
     addresses, updateProfile, saveAddress, removeAddress, logout,
-    pharmacistQuestions, loadPharmacistQuestions,
+    pharmacistQuestions, loadPharmacistQuestions, selectedRetailer, demoMode,
   } = useApp();
   const { t, language, setLanguage } = useTranslation();
   const [pharmOpen, setPharmOpen] = useState(false);
@@ -101,6 +102,15 @@ export function ProfileScreen({ navigation }) {
 
   const savedPaise = orders.reduce((sum, order) => sum + Number(order.discountPaise || 0), 0);
   const goTab = (screen) => navigation.navigate('Main', { screen });
+
+  const callPharmacy = () => {
+    const phone = selectedRetailer?.phone;
+    if (!phone) {
+      notify('Pharmacy phone unavailable', 'Select a verified pharmacy to see its calling number.');
+      return;
+    }
+    Linking.openURL(`tel:${String(phone).replace(/\s+/g, '')}`).catch(() => notify('Call unavailable', phone));
+  };
 
   const handleSaveProfile = async () => {
     const cleanName = fullName.trim();
@@ -178,6 +188,7 @@ export function ProfileScreen({ navigation }) {
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 32 }}>
+      {demoMode ? <DemoBanner /> : null}
       <View style={s.hero}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
           <View style={s.avatar}><Text style={{ color: C.white, fontSize: 26, fontWeight: '800' }}>{initials(user.name)}</Text></View>
@@ -291,6 +302,7 @@ export function ProfileScreen({ navigation }) {
         <Card style={{ gap: 10 }}>
           <Text style={{ fontSize: 12, fontWeight: '700', color: C.errText }}>{t('pharmacistEmergency')}</Text>
           <Text style={{ fontSize: 12, color: C.text2 }}>{t('pharmacistHoursOnline')}</Text>
+          <Btn small variant="soft" icon="phone-outline" title="Call pharmacy" onPress={callPharmacy} style={{ alignSelf: 'flex-start', minHeight: 40 }} />
           {(pharmacistQuestions || []).length === 0 ? (
             <Text style={{ fontSize: 12, color: C.muted }}>{t('noQuestionsYet')}</Text>
           ) : (
@@ -332,7 +344,7 @@ export function ProfileScreen({ navigation }) {
           <Row icon="clipboard-check-outline" title="My orders & status" sub={orders.length ? `${orders.length} order${orders.length > 1 ? 's' : ''} placed` : 'No orders yet'} onPress={() => goTab('Orders')} />
           <Row icon="history" title={t('myMedicines')} sub="Reorder past items to cart & set reminders" onPress={() => navigation.navigate('Refills')} />
           <Row icon="line-scan" title={t('uploadPrescription')} sub="Camera photo or PDF" onPress={() => navigation.navigate('Scanner')} />
-          <Row icon="flask-outline" title={t('labsCardTitle')} sub={t('labsCardSub')} onPress={() => navigation.navigate('Labs')} />
+          <Row icon="flask-outline" title="Lab tests & reports" sub={`${labBookings.length} lab booking${labBookings.length === 1 ? '' : 's'}`} onPress={() => navigation.navigate('Main', { screen: 'Lab Tests' })} />
         </Card>
       </View>
 

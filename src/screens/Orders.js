@@ -8,6 +8,7 @@ import { C, BRAND } from '../theme';
 import { Header } from './Catalog';
 import { AskPharmacistModal } from '../components/AskPharmacistModal';
 import { OfflineBanner, SkeletonCard } from '../components/NetworkAndSkeleton';
+import { ProductThumb } from '../components/ProductThumb';
 import { formatBatchExpiry, formatCountdown, normalizeOrderStatus } from '../utils/trustHelpers.mjs';
 
 function stageOf(order) {
@@ -403,7 +404,8 @@ function OrderCard({ order, onCancel, onRetryPayment, fetchOrderTracking, onSubm
           {order.items.map((line, index) => {
             const batchLabel = formatBatchExpiry(line.batchNumber, line.expiryDate);
             return (
-              <View key={line.id || `${line.medicineId}-${index}`} style={s.item}>
+              <View key={line.id || `${line.medicineId}-${index}`} style={[s.item, { gap: 10, alignItems: 'center' }]}>
+                <ProductThumb item={line} size={44} iconSize={20} />
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 14, fontWeight: '600' }}>{line.medicineName || line.name}</Text>
                   <Text style={{ fontSize: 12, color: C.muted }}>Qty {line.quantity} · {line.packSize}</Text>

@@ -6,7 +6,10 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppProvider, useApp } from './src/store';
+import { customerApi } from './src/apiClient';
 import { I18nProvider, useTranslation } from './src/i18n';
+import { demoModeEnabled } from './src/localData';
+import { localCustomerApi } from './src/localCustomerApi';
 import { onPushOpen, takeLaunchPush } from './src/push';
 import { useFonts } from 'expo-font';
 import { Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold } from '@expo-google-fonts/manrope';
@@ -29,18 +32,20 @@ const Tab = createBottomTabNavigator();
 
 import { linking } from './src/navigationConfig.mjs';
 
-// Primary tabs: Medicines, Cart, Orders, Profile. Labs lives inside Profile until bookings launch.
+// Primary tabs: Medicines, Labs, Cart, Orders, Profile.
 function Tabs() {
   const { count } = useApp();
   const { t } = useTranslation();
   const icons = {
     Medicines: 'medical-bag',
+    Labs: 'flask-outline',
     Cart: 'shopping-outline',
     Orders: 'clipboard-check-outline',
     Profile: 'account-circle-outline',
   };
   const labels = {
     Medicines: t('tabMedicines'),
+    Labs: 'Labs',
     Cart: t('tabCart'),
     Orders: t('tabOrders'),
     Profile: t('tabProfile'),
@@ -76,6 +81,7 @@ function Tabs() {
       })}
     >
       <Tab.Screen name="Medicines" component={CatalogScreen} options={{ tabBarLabel: labels.Medicines }} />
+      <Tab.Screen name="Lab Tests" component={LabsScreen} options={{ tabBarLabel: labels.Labs }} />
       <Tab.Screen name="Cart" component={CartScreen} options={{ tabBarLabel: labels.Cart, tabBarBadge: count || undefined }} />
       <Tab.Screen name="Orders" component={OrdersScreen} options={{ tabBarLabel: labels.Orders }} />
       <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarLabel: labels.Profile }} />
@@ -198,6 +204,7 @@ function Root() {
 }
 
 export default function App() {
+  const demoMode = demoModeEnabled();
   const [fontsLoaded, fontError] = useFonts({
     Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold,
     PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold,
@@ -246,7 +253,7 @@ export default function App() {
       // 3. If tab navigator is on a secondary tab (Cart, Orders, Profile), navigate back to Medicines tab
       if (navigationRef.isReady()) {
         const currentRoute = navigationRef.getCurrentRoute()?.name;
-        if (currentRoute && currentRoute !== 'Medicines' && ['Cart', 'Orders', 'Profile'].includes(currentRoute)) {
+        if (currentRoute && currentRoute !== 'Medicines' && ['Cart', 'Orders', 'Profile', 'Labs'].includes(currentRoute)) {
           navigationRef.navigate('Medicines');
           return true;
         }
@@ -285,7 +292,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <I18nProvider>
-        <AppProvider>
+        <AppProvider api={demoMode ? localCustomerApi : customerApi} demoMode={demoMode}>
           <NavigationContainer
             ref={navigationRef}
             linking={linking}

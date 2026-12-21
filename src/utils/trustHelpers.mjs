@@ -93,6 +93,13 @@ export function buildReorderPlan(order, catalogById = null) {
   return { added, unavailable, requiresRxCheck };
 }
 
+export function daysUntil(value) {
+  if (!value) return null;
+  const ms = new Date(value).getTime() - Date.now();
+  if (!Number.isFinite(ms)) return null;
+  return Math.ceil(ms / 86400000);
+}
+
 export function formatCountdown(expiresAtIso, nowMs = Date.now()) {
   if (!expiresAtIso) return null;
   const diff = new Date(expiresAtIso).getTime() - nowMs;

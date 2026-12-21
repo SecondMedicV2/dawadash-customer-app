@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Linking, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Btn, Icon, notify, Text, TextInput } from '../ui';
 import { C, F } from '../theme';
 import { useApp } from '../store';
@@ -44,6 +44,15 @@ export function AskPharmacistModal({ visible, onClose, orderId = null, itemId = 
     }
   };
 
+  const callPharmacy = () => {
+    const phone = selectedRetailer?.phone;
+    if (!phone) {
+      notify('Pharmacy phone unavailable', 'Select a verified pharmacy to see its calling number.');
+      return;
+    }
+    Linking.openURL(`tel:${String(phone).replace(/\s+/g, '')}`).catch(() => notify('Call unavailable', phone));
+  };
+
   return (
     <Modal visible={Boolean(visible)} transparent animationType="slide" onRequestClose={onClose}>
       <View style={s.backdrop}>
@@ -76,6 +85,17 @@ export function AskPharmacistModal({ visible, onClose, orderId = null, itemId = 
           <Text style={{ fontSize: 12, color: C.muted, lineHeight: 17 }}>
             {t('pharmacistNoAi')}
           </Text>
+
+          <View style={s.callRow}>
+            <Icon name="phone-outline" size={18} color={C.primaryDark} />
+            <Text style={{ flex: 1, fontSize: 12, color: C.text2 }}>
+              {selectedRetailer?.pharmacyName || 'Selected pharmacy'}{selectedRetailer?.phone ? ` · ${selectedRetailer.phone}` : ''}
+            </Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Call pharmacy" onPress={callPharmacy} style={s.callBtn}>
+              <Icon name="phone-outline" size={15} color={C.white} />
+              <Text style={{ color: C.white, fontSize: 12, fontWeight: '700' }}>Call</Text>
+            </Pressable>
+          </View>
 
           {itemName ? (
             <View style={s.refPill}>
@@ -113,6 +133,8 @@ const s = StyleSheet.create({
   sheet: { backgroundColor: C.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, gap: 12 },
   hdr: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   emergency: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.errBg, borderRadius: 12, padding: 10 },
+  callRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.highlight, borderRadius: 10, padding: 8 },
+  callBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: C.primaryDark, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
   refPill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.teal50, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, alignSelf: 'flex-start' },
   input: {
     backgroundColor: C.highlight, borderRadius: 12, borderWidth: 1, borderColor: C.border,

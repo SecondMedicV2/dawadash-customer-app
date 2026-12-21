@@ -11,8 +11,10 @@ import { inrPaise } from '../apiClient';
 import { formatAreaLabel } from '../locationService.mjs';
 import { ANDROID_APP_DOWNLOAD_PATH, isWebOutsideAndroidApp } from '../appShell';
 import { AskPharmacistModal } from '../components/AskPharmacistModal';
+import { DemoBanner } from '../components/DemoBanner';
 import { OfflineBanner, SkeletonCard } from '../components/NetworkAndSkeleton';
-import { fuzzyMatchMedicine } from '../utils/trustHelpers.mjs';
+import { ProductThumb } from '../components/ProductThumb';
+import { daysUntil, formatBatchExpiry, fuzzyMatchMedicine } from '../utils/trustHelpers.mjs';
 import { notify } from '../ui';
 
 const RECENT_SEARCH_KEY = 'dd_recent_searches_v1';
@@ -37,7 +39,7 @@ const initials = (name = '') => name.split(' ').map((w) => w[0]).join('').slice(
 
 /** App header: brand + 24x7 pill, active place name (never coordinates), language switch, account button. */
 export function Header() {
-  const { user, activeLocation, activeLocationLabel } = useApp();
+  const { user, activeLocation, activeLocationLabel, demoMode } = useApp();
   const { t, language, setLanguage } = useTranslation();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
@@ -68,13 +70,14 @@ export function Header() {
           onPress={() => navigation.navigate('Profile')} style={h.avatar}>
           <Text style={{ color: C.white, fontWeight: '800', fontSize: 15 }}>{initials(user.name)}</Text>
         </Pressable>
-      ) : (
-        <Pressable accessibilityRole="button" accessibilityLabel="Log in" onPress={() => navigation.navigate('Login')} style={h.login}>
-          <Icon name="account-circle-outline" size={18} color={C.primaryDark} />
-          <Text style={{ fontWeight: '700', color: C.primaryDark, fontSize: 13 }}>{t('login')}</Text>
-        </Pressable>
-      )}
-    </View>
+) : (
+          <Pressable accessibilityRole="button" accessibilityLabel="Log in" onPress={() => navigation.navigate('Login')} style={h.login}>
+            <Icon name="account-circle-outline" size={18} color={C.primaryDark} />
+            <Text style={{ fontWeight: '700', color: C.primaryDark, fontSize: 13 }}>{t('login')}</Text>
+          </Pressable>
+        )}
+      {demoMode ? <DemoBanner /> : null}
+      </View>
   );
 }
 
@@ -88,6 +91,9 @@ function MedCard({ m, onAskPharmacist }) {
   const substitutes = m.equivalents || [];
   const [tone, label, badgeIcon] = typeBadge(m);
   const off = m.mrpPaise > 0 ? Math.max(0, Math.round((1 - m.finalUnitPricePaise / m.mrpPaise) * 100)) : 0;
+  const batchLine = formatBatchExpiry(m.batchNumber, m.expiryDate);
+  const expiryDays = daysUntil(m.expiryDate);
+  const expirySoon = expiryDays !== null && expiryDays >= 0 && expiryDays <= 30;
 
   const explainRx = () => {
     notify(
@@ -120,7 +126,7 @@ function MedCard({ m, onAskPharmacist }) {
   return (
     <Card style={{ marginBottom: 14, padding: 14 }}>
       <View style={{ flexDirection: 'row', gap: 12 }}>
-        <View style={c.thumb}><Icon name={m.icon} size={30} color={C.primary} /></View>
+        <ProductThumb item={m} size={64} iconSize={30} style={c.thumb} />
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6 }}>
             <Text style={{ flex: 1, fontSize: 12, fontWeight: '700', color: C.primary, letterSpacing: 0.3 }} numberOfLines={2}>
@@ -134,6 +140,14 @@ function MedCard({ m, onAskPharmacist }) {
           <Text style={{ fontSize: 13, color: C.text2, marginTop: 2 }}>
             {m.salt} {m.strength ? `· ${m.strength}` : ''} {m.dosageForm ? `· ${m.dosageForm}` : ''}
           </Text>
+          {batchLine ? (
+            <View style={[c.batch, expirySoon && { borderColor: C.warn, backgroundColor: C.warnBg }]}>
+              <Icon name={expirySoon ? 'alert-circle-outline' : 'package-outline'} size={14} color={expirySoon ? C.warnText : C.primaryDark} />
+              <Text style={{ flex: 1, fontSize: 11, fontWeight: '600', color: expirySoon ? C.warnText : C.text2 }}>
+                {batchLine}{expirySoon ? ' · Expiring soon' : ''}
+              </Text>
+            </View>
+          ) : null}
         </View>
       </View>
 
@@ -225,7 +239,7 @@ function MedCard({ m, onAskPharmacist }) {
   );
 }
 
-const filterIcons = ['view-grid', 'prescription', 'heart-pulse', 'pill'];
+const filterIcons = ['view-grid', 'prescription', 'heart-pulse', 'pill', 'medical-bag'];
 
 export function CatalogScreen({ navigation }) {
   const {
@@ -312,10 +326,12 @@ export function CatalogScreen({ navigation }) {
 
   const list = medicines.filter((m) => {
     const tMatch = fuzzyMatchMedicine(m, q);
+    const isDevice = m.isDevice || String(m.category || '').toLowerCase() === 'device';
     const ff = f === 0
       || (f === 1 && m.prescriptionRequired)
       || (f === 2 && String(m.category || '').toLowerCase().includes('chronic'))
-      || (f === 3 && !m.prescriptionRequired);
+      || (f === 3 && !m.prescriptionRequired)
+      || (f === 4 && isDevice);
     return tMatch && ff;
   });
 
@@ -599,6 +615,7 @@ const c = StyleSheet.create({
   altActionBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: C.teal50, borderWidth: 1, borderColor: C.primary, borderRadius: 12, paddingHorizontal: 12 },
   thumb: { width: 64, height: 64, borderRadius: 14, backgroundColor: C.teal50, borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' },
   note: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.highlight, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, marginTop: 12 },
+  batch: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 6, alignSelf: 'flex-start', backgroundColor: C.well, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3, borderWidth: 1, borderColor: C.border },
   off: { backgroundColor: C.okBg, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
   add: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.primaryDark, height: 44, paddingHorizontal: 16, borderRadius: 12 },
   substitutes: { borderTopWidth: 1, borderColor: C.border, marginTop: 12, paddingTop: 8 },

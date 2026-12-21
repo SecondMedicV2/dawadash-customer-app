@@ -8,6 +8,7 @@ import { useRequireLogin } from '../useRequireLogin';
 import { inrPaise } from '../apiClient';
 import { Header } from './Catalog';
 import { AskPharmacistModal } from '../components/AskPharmacistModal';
+import { ProductThumb } from '../components/ProductThumb';
 import { OfflineBanner } from '../components/NetworkAndSkeleton';
 import { computeDeliveryFeePaise } from '../utils/trustHelpers.mjs';
 
@@ -364,7 +365,7 @@ export function CartScreen({ navigation }) {
           <View style={{ gap: 10 }}>
             {a.lines.map((line) => (
               <View key={line.id} style={s.line}>
-                <View style={s.lineIc}><Icon name={line.icon} size={20} color={C.primaryDark} /></View>
+                <ProductThumb item={line} size={48} iconSize={20} iconColor={C.primaryDark} style={s.lineIc} />
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 12, color: C.muted, fontWeight: '700', letterSpacing: 0.3 }} numberOfLines={1}>{line.salt.toUpperCase()}</Text>
                   <Text style={{ fontWeight: '700', fontSize: 15 }}>{line.name}</Text>
@@ -541,7 +542,7 @@ const s = StyleSheet.create({
   tile: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 14, paddingHorizontal: 8, borderRadius: 14, backgroundColor: C.white, borderWidth: 1, borderColor: C.border },
   tileIc: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.mint, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
   line: { flexDirection: 'row', gap: 10, backgroundColor: C.highlight, padding: 12, borderRadius: 14 },
-  lineIc: { width: 36, height: 36, borderRadius: 10, backgroundColor: C.white, alignItems: 'center', justifyContent: 'center' },
+  lineIc: { width: 48, height: 48, borderRadius: 10, backgroundColor: C.white, alignItems: 'center', justifyContent: 'center' },
   sum: { marginTop: 12, backgroundColor: C.well, borderRadius: 14, padding: 12 },
   emptyIc: { width: 88, height: 88, borderRadius: 44, backgroundColor: C.mint, alignItems: 'center', justifyContent: 'center' },
   addrCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: C.border, marginBottom: 8 },
