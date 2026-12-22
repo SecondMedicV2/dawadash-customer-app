@@ -8,8 +8,13 @@
     "cleanUrls": true,
     "redirects": [
       {
-        "source": "/download/*.apk",
-        "destination": "/download",
+        "source": "/download",
+        "destination": "https://dawadash.secondmedic.com/download/",
+        "type": 302
+      },
+      {
+        "source": "/download/**",
+        "destination": "https://dawadash.secondmedic.com/download/",
         "type": 302
       }
     ],

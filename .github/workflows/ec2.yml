@@ -49,8 +49,9 @@ jobs:
           npm run build:web
           grep -rqF "dawadash-api.secondmedic.com" web-dist/_expo || { echo "The new API address is missing from the build"; exit 1; }
           # Nginx serves files only (no single-page fallback), so each page address gets its own copy of
-          # index.html. Keep this list the same as the paths in src/navigationConfig.mjs.
-          for p in cart orders labs scanner refills profile login otp; do
+          # index.html. Keep this list the same as the paths in src/navigationConfig.mjs (ProductDetails has no path
+          # there, so its address is its screen name).
+          for p in cart orders labs lab-booking scanner refills profile login otp ProductDetails; do
             mkdir -p "web-dist/$p" && cp web-dist/index.html "web-dist/$p/index.html"
           done
 

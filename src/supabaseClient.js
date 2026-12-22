@@ -67,7 +67,8 @@ export async function signInWithGoogle() {
     native.openGoogleSignIn(data.url);
     return data;
   }
-  const redirectTo = isWebBrowser ? window.location.origin : undefined;
+  // With the final slash: Supabase allows https://<site>/** and sends anything else to another website.
+  const redirectTo = isWebBrowser ? `${window.location.origin}/` : undefined;
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
