@@ -109,3 +109,56 @@ export function formatCountdown(expiresAtIso, nowMs = Date.now()) {
   const secs = totalSec % 60;
   return `${mins}:${String(secs).padStart(2, '0')}`;
 }
+
+function cleanField(value) {
+  if (value === null || value === undefined) return null;
+  const str = String(value).trim();
+  return !str || str === '-' ? null : str;
+}
+
+/** Builds ProductDetails table rows, omitting fields not provided by the store catalog. */
+export function buildProductDetailRows(item = {}, { price = null, mrp = null, selectedRetailer = null } = {}) {
+  const available = Number(item?.availableQuantity ?? item?.stockQuantity ?? 0);
+  const inStock = item?.inStock !== false && available > 0;
+  const itemStoreId = item?.retailerId || item?.storeId || null;
+  const sameStore = !selectedRetailer || !itemStoreId || selectedRetailer.id === itemStoreId;
+  const distanceKm = item?.distanceKm ?? (sameStore ? selectedRetailer?.distanceKm : null);
+
+  const rows = [
+    { label: 'Brand', value: cleanField(item?.brand) },
+    { label: 'Generic / salt', value: cleanField(item?.salt || item?.saltComposition) },
+    { label: 'Strength', value: cleanField(item?.strength) },
+    { label: 'Dosage form', value: cleanField(item?.dosageForm) },
+    { label: 'Pack size', value: cleanField(item?.pack || item?.packSize) },
+    { label: 'Category', value: cleanField(item?.category) },
+    { label: 'Type', value: cleanField(item?.type) || (item?.prescriptionRequired ? 'Rx' : 'OTC') },
+    { label: 'MRP', value: cleanField(mrp) },
+    { label: 'Your price', value: cleanField(price) },
+    { label: 'Unit', value: cleanField(item?.unit) },
+    { label: 'GST', value: item?.gstRatePercent != null ? `${item.gstRatePercent}%` : null },
+    { label: 'Batch', value: cleanField(item?.batchNumber || item?.batch) },
+    { label: 'Expiry', value: cleanField(item?.expiryDate || item?.expiry) },
+    { label: 'Retailer', value: cleanField(item?.retailerName || item?.storeName || (sameStore ? selectedRetailer?.pharmacyName || selectedRetailer?.name : null)) },
+    { label: 'Distance', value: distanceKm != null && Number.isFinite(Number(distanceKm)) ? `${distanceKm} km` : null },
+    { label: 'Availability', value: inStock ? `${available} in stock` : 'Out of stock' },
+  ];
+
+  return rows.filter((row) => row.value != null);
+}
+
+/** Formats the About summary cleanly when optional catalog metadata is absent. */
+export function buildProductAboutText(item = {}) {
+  const name = cleanField(item?.name || item?.medicineName) || 'This product';
+  const brand = cleanField(item?.brand);
+  const category = cleanField(item?.category)?.toLowerCase();
+  const dosageForm = cleanField(item?.dosageForm)?.toLowerCase() || 'medicine';
+  const strength = cleanField(item?.strength);
+  const pack = cleanField(item?.pack || item?.packSize);
+
+  const lead = `${name}${brand ? ` (${brand})` : ''} is a ${category ? `${category} ` : ''}${dosageForm}${strength ? ` containing ${strength}` : ''}${pack ? `, ${pack}` : ''}.`;
+  const rxNote = item?.prescriptionRequired
+    ? 'A valid prescription is required before this can be dispensed.'
+    : 'Available without a prescription.';
+
+  return `${lead} ${rxNote} Dispensed only by licensed and verified pharmacies. Prices include store GST.`;
+}

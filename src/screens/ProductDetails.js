@@ -6,7 +6,7 @@ import { Badge, Btn, Icon, notify } from '../ui';
 import { useApp } from '../store';
 import { ProductThumb } from '../components/ProductThumb';
 import { inrPaise } from '../apiClient';
-import { formatBatchExpiry } from '../utils/trustHelpers.mjs';
+import { buildProductAboutText, buildProductDetailRows, formatBatchExpiry } from '../utils/trustHelpers.mjs';
 
 export function ProductDetailsScreen({ route }) {
   const { setQty, selectedRetailer, count } = useApp();
@@ -32,30 +32,14 @@ export function ProductDetailsScreen({ route }) {
     void navigation.goBack();
   };
 
-  const detailRows = [
-    { label: 'Brand', value: item.brand || '-' },
-    { label: 'Generic / salt', value: item.salt || item.saltComposition || '-' },
-    { label: 'Strength', value: item.strength || '-' },
-    { label: 'Dosage form', value: item.dosageForm || '-' },
-    { label: 'Pack size', value: item.pack || item.packSize || '-' },
-    { label: 'Category', value: item.category || '-' },
-    { label: 'Type', value: item.type || (item.prescriptionRequired ? 'Rx' : 'OTC') },
-    { label: 'MRP', value: mrp || '-' },
-    { label: 'Your price', value: price },
-    { label: 'Unit', value: item.unit || '-' },
-    { label: 'GST', value: item.gstRatePercent != null ? `${item.gstRatePercent}%` : '-' },
-    { label: 'Batch', value: item.batchNumber || item.batch || '-' },
-    { label: 'Expiry', value: item.expiryDate || item.expiry || '-' },
-    { label: 'Retailer', value: item.retailerName || item.storeName || '-' },
-    { label: 'Distance', value: item.distanceKm != null ? `${item.distanceKm} km` : '-' },
-    { label: 'Availability', value: inStock ? `${available} in stock` : 'Out of stock' },
-  ];
+  const detailRows = buildProductDetailRows(item, { price, mrp, selectedRetailer });
+  const aboutText = buildProductAboutText(item);
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 90 }}>
       <View style={s.headerRow}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={goBack} style={s.back}>
-          <Icon name="chevron-back-outline" size={22} color={C.text} />
+          <Icon name="arrow-left" size={22} color={C.text} />
         </Pressable>
         <Text style={s.title}>{item.name || item.medicineName || 'Product details'}</Text>
       </View>
@@ -91,12 +75,7 @@ export function ProductDetailsScreen({ route }) {
 
       <View style={s.section}>
         <Text style={s.sectionTitle}>About</Text>
-        <Text style={s.about}>
-          {item.name || item.medicineName} ({item.brand || ''}) is a {String(item.category || '').toLowerCase()} {item.dosageForm ? item.dosageForm.toLowerCase() : 'medicine'}
-          {item.strength ? ` containing ${item.strength}` : ''}{item.pack ? `, ${item.pack}` : ''}.
-          {item.prescriptionRequired ? ' A valid prescription is required before this can be dispensed.' : ' Available without a prescription.'}
-          Dispensed only by licensed and verified pharmacies. Prices include store GST.
-        </Text>
+        <Text style={s.about}>{aboutText}</Text>
       </View>
 
       {!inStock ? (

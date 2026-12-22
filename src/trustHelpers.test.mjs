@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  buildProductAboutText,
+  buildProductDetailRows,
   buildReorderPlan,
   computeDeliveryFeePaise,
   formatBatchExpiry,
@@ -92,5 +94,55 @@ describe('Customer trust & UX helpers', () => {
       () => approveSubstitute({ orderId: 'ord-1', proposalId: 'prop-1', decision: 'AUTO_ACCEPT' }, fakeApi),
       /Decision must be/,
     );
+  });
+
+  it('buildProductDetailRows omits empty dash fields and falls back to selectedRetailer distance', () => {
+    const rows = buildProductDetailRows(
+      {
+        name: '3D Flam 25mg Injection',
+        retailerId: 'SEAWOODS',
+        retailerName: 'SEAWOODS STORE',
+        brand: '',
+        saltComposition: '',
+        strength: '',
+        dosageForm: '',
+        packSize: '',
+        category: '',
+        prescriptionRequired: true,
+        mrpPaise: 542,
+        sellingPricePaise: 542,
+        gstRatePercent: 5,
+        availableQuantity: 2,
+        inStock: true,
+      },
+      {
+        price: '₹5.42',
+        mrp: '₹5.42',
+        selectedRetailer: { id: 'SEAWOODS', distanceKm: 1.4 },
+      },
+    );
+
+    assert.equal(rows.some((r) => r.value === '-'), false);
+    assert.deepEqual(rows.map((r) => r.label), [
+      'Type',
+      'MRP',
+      'Your price',
+      'GST',
+      'Retailer',
+      'Distance',
+      'Availability',
+    ]);
+    assert.equal(rows.find((r) => r.label === 'Distance')?.value, '1.4 km');
+
+    const about = buildProductAboutText({
+      name: '3D Flam 25mg Injection',
+      brand: '',
+      category: '',
+      dosageForm: '',
+      prescriptionRequired: true,
+    });
+    assert.equal(about.includes('()'), false);
+    assert.equal(about.includes('  '), false);
+    assert.match(about, /^3D Flam 25mg Injection is a medicine\. A valid prescription/);
   });
 });
