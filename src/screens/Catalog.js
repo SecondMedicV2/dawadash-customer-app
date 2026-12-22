@@ -306,6 +306,18 @@ export function CatalogScreen({ navigation }) {
     return () => clearTimeout(timer);
   }, [q, selectedRetailer?.id, refreshCatalog]);
 
+  // Stock filled in SM-ERP shows up by itself: every minute, and at once when the customer comes back to the app.
+  useEffect(() => {
+    const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    const refresh = () => { if (!hidden()) void refreshCatalog(lastCatalogQueryRef.current.q, { quiet: true }); };
+    const timer = setInterval(refresh, 60_000);
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(timer);
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [refreshCatalog]);
+
   useEffect(() => {
     const clean = placeQuery.trim();
     if (clean.length < 2) {

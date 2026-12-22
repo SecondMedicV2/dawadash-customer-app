@@ -346,21 +346,25 @@ export function AppProvider({ children, services = customerServices, api = custo
   }, [effectiveLocationQuery, refreshNearbyRetailers]);
 
   // Fetch store-scoped medicine catalogue when active store or search query changes
-  const refreshCatalog = useCallback(async (query = '') => {
+  // quiet: pick up new stock in the background, keeping the list on screen (no spinner, no error).
+  const refreshCatalog = useCallback(async (query = '', { quiet = false } = {}) => {
     if (!selectedRetailerId) {
       setMedicines([]);
       return;
     }
-    const seq = ++catalogRequestSeqRef.current;
+    const seq = quiet ? catalogRequestSeqRef.current : ++catalogRequestSeqRef.current;
     const cleanQuery = String(query || '').trim();
-    setCatalogLoading(true);
-    setCatalogError(null);
+    if (!quiet) {
+      setCatalogLoading(true);
+      setCatalogError(null);
+    }
     try {
       const items = await api.getCatalogMedicines({
         retailerId: selectedRetailerId,
         ...(cleanQuery ? { q: cleanQuery } : {}),
       });
       if (seq !== catalogRequestSeqRef.current) return;
+      setCatalogError(null);
       setMedicines(items);
       setKnownMedicines((prev) => {
         const next = { ...prev };
@@ -373,11 +377,11 @@ export function AppProvider({ children, services = customerServices, api = custo
         return next;
       });
     } catch (err) {
-      if (seq !== catalogRequestSeqRef.current) return;
+      if (quiet || seq !== catalogRequestSeqRef.current) return;
       setCatalogError(err?.message || 'Unable to load store inventory.');
       setMedicines([]);
     } finally {
-      if (seq === catalogRequestSeqRef.current) {
+      if (!quiet && seq === catalogRequestSeqRef.current) {
         setCatalogLoading(false);
       }
     }
