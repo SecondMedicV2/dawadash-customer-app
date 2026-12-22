@@ -85,4 +85,4 @@ The APK is a thin WebView shell around the live site, so web deploys reach insta
 
 1. `./build-apk.ps1` (bump `versionCode`/`versionName` in `android/AndroidManifest.xml` and `BuildInfo.java` first) → copies the signed APK to `downloads/`.
 2. `npm run deploy:apk` → publishes it at https://dawadash-downloads.smv1.workers.dev/DawaDash-Customer.apk (Cloudflare; Firebase's free plan forbids `.apk`).
-3. Update version/size in `public/download/index.html` and push. Download page: https://dawadash-customer.web.app/download
+3. Push. The build puts the version into the download page by itself: https://dawadash.secondmedic.com/download/ and https://dawadash-customer.web.app/download

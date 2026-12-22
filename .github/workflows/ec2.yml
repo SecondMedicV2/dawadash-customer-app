@@ -86,6 +86,10 @@ jobs:
         run: |
           mkdir -p web-dist/download
           cp "$RUNNER_TEMP/DawaDash-Customer.apk" web-dist/download/DawaDash-Customer.apk
+          # The download page links to the name with the version: Cloudflare keeps the plain name for hours.
+          VERSION=$(grep -oP 'android:versionName="\K[^"]+' android/AndroidManifest.xml)
+          cp "$RUNNER_TEMP/DawaDash-Customer.apk" "web-dist/download/DawaDash-Customer-$VERSION.apk"
+          grep -qF "DawaDash-Customer-$VERSION.apk" web-dist/download/index.html
           bash .github/scripts/ec2-static.sh dawadash.secondmedic.com web-dist /download/DawaDash-Customer.apk
           rm -f ~/.ssh/ec2_deploy
 

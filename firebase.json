@@ -6,6 +6,13 @@
       "**/.*"
     ],
     "cleanUrls": true,
+    "redirects": [
+      {
+        "source": "/download/*.apk",
+        "destination": "/download",
+        "type": 302
+      }
+    ],
     "rewrites": [
       {
         "source": "**",
