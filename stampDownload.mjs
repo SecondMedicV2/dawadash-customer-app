@@ -1,5 +1,5 @@
 // Runs after the web build: puts the Android app's version into the download page.
-// The APK link carries the version in its file name, so Cloudflare can never hand out a saved copy of an older app.
+// The APK link ends in ?v=<version>: Cloudflare keeps a copy of the plain link for hours, but never of one with a "?".
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const version = /android:versionName="([\d.]+)"/.exec(readFileSync('android/AndroidManifest.xml', 'utf8'))?.[1];
