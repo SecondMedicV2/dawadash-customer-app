@@ -8,6 +8,13 @@ test('inrPaise formats exact rupees and paise cleanly', () => {
   assert.equal(inrPaise(0), '₹0');
 });
 
+test('mapOfferToMedicine marks items the store cannot sell online yet', () => {
+  const base = { medicineId: 'm', name: 'Thermometer', availableQuantity: 5 };
+  assert.equal(mapOfferToMedicine({ ...base, orderable: false }).notOrderable, true);
+  assert.equal(mapOfferToMedicine({ ...base, orderable: true }).notOrderable, false);
+  assert.equal(mapOfferToMedicine(base).notOrderable, false, 'an older API that does not say keeps working');
+});
+
 test('mapOfferToMedicine maps backend inventory offer to catalog model', () => {
   const mapped = mapOfferToMedicine({
     inventoryId: 'inv-1',
