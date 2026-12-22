@@ -92,7 +92,7 @@ function MedCard({ m, onAskPharmacist }) {
   const navigation = useNavigation();
   const [showAlternatives, setShowAlternatives] = useState(false);
   const q = cart[m.id] || 0;
-  const substitutes = m.equivalents || [];
+  const substitutes = (m.equivalents || []).filter((e) => !e.notOrderable);
   const [tone, label, badgeIcon] = typeBadge(m);
   const off = m.mrpPaise > 0 ? Math.max(0, Math.round((1 - m.finalUnitPricePaise / m.mrpPaise) * 100)) : 0;
   const batchLine = formatBatchExpiry(m.batchNumber, m.expiryDate);
@@ -200,9 +200,9 @@ function MedCard({ m, onAskPharmacist }) {
           </View>
           <Text style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>{t('priceInclGst')}{m.unit ? ` · ${m.unit}` : ''}</Text>
         </View>
-        {m.isOutOfStock ? (
+        {m.isOutOfStock || m.notOrderable ? (
           <View style={{ backgroundColor: C.well, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10 }}>
-            <Text style={{ color: C.muted, fontWeight: '700', fontSize: 13 }}>{t('outOfStock')}</Text>
+            <Text style={{ color: C.muted, fontWeight: '700', fontSize: 13 }}>{t(m.isOutOfStock ? 'outOfStock' : 'notOnlineYet')}</Text>
           </View>
         ) : q === 0 ? (
           <Pressable accessibilityRole="button" accessibilityLabel={`Add ${m.name} to cart`} style={({ pressed }) => [c.add, { minHeight: 48 }, pressed && { transform: [{ scale: 0.98 }] }]}

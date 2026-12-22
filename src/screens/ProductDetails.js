@@ -28,6 +28,7 @@ export function ProductDetailsScreen({ route }) {
   const addOne = () => {
     if (!selectedRetailer) { notify('Select a pharmacy first', 'Pick a nearby verified store before adding to cart.'); return; }
     if (!inStock) { notify('Out of stock', `${item.name || 'This product'} is currently unavailable.`); return; }
+    if (item.notOrderable) { notify('Not available online yet', `${item.name || 'This product'} cannot be ordered online yet.`); return; }
     setQty(item.id || item.itemId, (count || 0) + 1, item.retailerId || item.storeId || selectedRetailer.id);
     void navigation.goBack();
   };
@@ -78,10 +79,10 @@ export function ProductDetailsScreen({ route }) {
         <Text style={s.about}>{aboutText}</Text>
       </View>
 
-      {!inStock ? (
+      {!inStock || item.notOrderable ? (
         <View style={s.oos}>
           <Icon name="alert-circle-outline" size={20} color={C.errText} />
-          <Text style={s.oosText}>Out of stock at {item.retailerName || item.storeName || 'this pharmacy'}.</Text>
+          <Text style={s.oosText}>{inStock ? 'Not available online yet.' : `Out of stock at ${item.retailerName || item.storeName || 'this pharmacy'}.`}</Text>
         </View>
       ) : (
         <Pressable accessibilityRole="button" accessibilityLabel={`Add ${item.name || item.medicineName || 'product'} to cart`} disabled={!selectedRetailer} onPress={addOne} style={s.addBar}>

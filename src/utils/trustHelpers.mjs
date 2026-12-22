@@ -82,7 +82,7 @@ export function buildReorderPlan(order, catalogById = null) {
     if (it.prescriptionRequired) requiresRxCheck = true;
     if (catalogById) {
       const live = catalogById.get(id);
-      if (!live || live.isOutOfStock || Number(live.stockQuantity || 0) < qty) {
+      if (!live || live.isOutOfStock || live.notOrderable || Number(live.stockQuantity || 0) < qty) {
         unavailable.push({ id, name: it.medicineName || it.name || id, requested: qty, available: live ? Number(live.stockQuantity || 0) : 0 });
         continue;
       }

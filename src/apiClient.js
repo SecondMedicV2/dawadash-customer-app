@@ -140,6 +140,7 @@ export function mapOfferToMedicine(offer) {
     inStock: avail > 0 && offer.inStock !== false,
     isOutOfStock: avail <= 0 || offer.inStock === false,
     isLowStock: avail > 0 && avail < 10,
+    notOrderable: offer.orderable === false,
     mrpPaise,
     sellingPricePaise: Number(offer.sellingPricePaise || finalUnitPricePaise),
     discountPaise: Number(offer.discountPaise || Math.max(0, mrpPaise - finalUnitPricePaise)),

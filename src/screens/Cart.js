@@ -378,7 +378,7 @@ export function CartScreen({ navigation }) {
                       </Pressable>
                     </View>
                   ) : null}
-                  {line.isOutOfStock ? (
+                  {line.isOutOfStock || line.notOrderable ? (
                     <Text style={{ fontSize: 12, fontWeight: '700', color: C.errText, marginTop: 4 }}>{t('unavailableCartItem')}</Text>
                   ) : null}
                   <View style={{ marginTop: 8, alignSelf: 'flex-start' }}><Stepper qty={line.qty} onChange={(n) => a.setQty(line.id, Math.min(n, line.stockQuantity || n))} /></View>
