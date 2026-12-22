@@ -5,16 +5,25 @@ import * as DocumentPicker from 'expo-document-picker';
 import { BRAND, C, shadow2 } from '../theme';
 import { Icon, notify, Text } from '../ui';
 import { useApp } from '../store';
+import { PrescriptionResult } from '../components/PrescriptionResult';
+import { useRequireLogin } from '../useRequireLogin';
 import { compressPrescriptionPhoto, removeTemporaryPhoto } from '../prescriptionPhoto';
+
+const PDF_MAX_BYTES = 10 * 1024 * 1024;
+
+const BUSY_TEXT = { uploading: 'UPLOADING…', reading: 'READING YOUR PRESCRIPTION…' };
 
 const Corner = ({ style }) => <View style={[s.corner, style]} />;
 
 export function ScannerScreen({ navigation, route }) {
-  const { attachPrescription, replaceOrderPrescription } = useApp();
-  const [busy, setBusy] = useState(false);
+  const { attachPrescription, replaceOrderPrescription, readPrescription, cart, setQty, user } = useApp();
+  const requireLogin = useRequireLogin();
+  const [busy, setBusy] = useState(null); // null | 'picking' | 'uploading' | 'reading'
+  const [reading, setReading] = useState(null);
 
   const select = async (source, pick) => {
-    setBusy(true);
+    if (!requireLogin('Log in to scan your prescription. It is kept private to you and your pharmacy.')) return;
+    setBusy('picking');
     let originalPhoto;
     let compressedPhoto;
     try {
@@ -30,18 +39,28 @@ export function ScannerScreen({ navigation, route }) {
         notify('Photo exceeds 500 KB', 'Retake the photo or choose a PDF.');
         return;
       }
+      if (asset.size > PDF_MAX_BYTES) {
+        notify('PDF is too large', 'Choose a PDF under 10 MB or take a photo.');
+        return;
+      }
+      setBusy('uploading');
       const { uri, mimeType, file } = asset;
       const input = { uri, mimeType, file, source };
       const orderId = route.params?.orderId;
-      if (orderId) await replaceOrderPrescription(orderId, input);
-      else await attachPrescription(input);
-      if (navigation.isFocused()) navigation.goBack();
+      if (orderId) {
+        await replaceOrderPrescription(orderId, input);
+        if (navigation.isFocused()) navigation.goBack();
+        return;
+      }
+      const saved = await attachPrescription(input);
+      setBusy('reading');
+      setReading(await readPrescription(saved.id));
     } catch {
       notify('Prescription not attached', 'Please try again.');
     } finally {
       removeTemporaryPhoto(originalPhoto);
       removeTemporaryPhoto(compressedPhoto);
-      setBusy(false);
+      setBusy(null);
     }
   };
 
@@ -57,6 +76,15 @@ export function ScannerScreen({ navigation, route }) {
   const choosePdf = () => select('pdf', () =>
     DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: false })
   );
+
+  if (reading) {
+    return (
+      <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
+        <PrescriptionResult reading={reading} cart={cart} setQty={setQty} customerName={user?.fullName}
+          onScanAgain={() => setReading(null)} onViewCart={() => navigation.popTo('Main', { screen: 'Cart' })} />
+      </ScrollView>
+    );
+  }
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 16 }}>
@@ -78,7 +106,7 @@ export function ScannerScreen({ navigation, route }) {
           <Corner style={{ bottom: 0, left: 0, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: 14 }} />
           <Corner style={{ bottom: 0, right: 0, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: 14 }} />
           <Icon name="file-document-outline" size={64} color={C.softMint} />
-          <View style={s.align}><Text style={{ color: C.white, fontSize: 13, fontWeight: '700', letterSpacing: 0.4 }}>ALIGN PRESCRIPTION WITHIN FRAME</Text></View>
+          <View style={s.align} accessibilityLiveRegion="polite"><Text style={{ color: C.white, fontSize: 13, fontWeight: '700', letterSpacing: 0.4 }}>{BUSY_TEXT[busy] || 'ALIGN PRESCRIPTION WITHIN FRAME'}</Text></View>
           <Text style={{ color: C.softMint, fontSize: 12, textAlign: 'center', marginTop: 10, paddingHorizontal: 12 }}>{BRAND.brand.disclaimers.prescriptionImage}</Text>
         </View>
 
@@ -87,11 +115,11 @@ export function ScannerScreen({ navigation, route }) {
         </View>
 
         <View style={s.controls}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Choose a PDF" disabled={busy} onPress={choosePdf} style={s.side}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Choose a PDF" disabled={Boolean(busy)} onPress={choosePdf} style={s.side}>
             <Icon name="file-pdf-box" size={24} color={C.white} />
             <Text style={{ color: C.white, fontSize: 12, fontWeight: '600' }}>PDF</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Take a photo" disabled={busy} onPress={takePhoto}
+          <Pressable accessibilityRole="button" accessibilityLabel="Take a photo" disabled={Boolean(busy)} onPress={takePhoto}
             style={({ pressed }) => [s.shutterRing, (pressed || busy) && { opacity: 0.8 }]}>
             <View style={s.shutter}><Icon name={busy ? 'timer-sand' : 'camera'} size={30} color={C.white} /></View>
           </Pressable>
@@ -100,7 +128,7 @@ export function ScannerScreen({ navigation, route }) {
       </View>
 
       <Text style={{ fontSize: 12, color: C.text2, textAlign: 'center', marginTop: 14 }}>
-        Tap the camera to photograph your prescription, or choose a PDF. Photos are compressed to under 500 KB.
+        Photograph the whole prescription in good light, or choose a PDF. Google AI reads it to find your medicines and add them to your cart; a pharmacist checks them.
       </Text>
     </ScrollView>
   );
