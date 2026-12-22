@@ -4,8 +4,8 @@ name: Deploy customer app to EC2 (website + APK)
 # (Nginx static site, made once with `sudo newsite dawadash.secondmedic.com static`) and the signed APK at
 # /download/DawaDash-Customer.apk. The APK (android/) is a thin shell that loads the website live, so every
 # push here reaches installed phones on their next start; only a change in android/ needs a new APK.
-# firebase-hosting-merge.yml keeps deploying the same build to dawadash-customer.web.app, which APKs older
-# than 1.3.0 still open. Remove it once those phones have the new APK.
+# firebase-hosting-merge.yml deploys the same build to dawadash-customer.web.app. Keep it: the APK opens that
+# address from 1.4.3 on (and before 1.3.0), because this server's headers block the camera and location.
 #
 # Needs secret EC2_SSH_KEY, variables EC2_HOST and EC2_KNOWN_HOSTS, and secrets CUSTOMER_KEYSTORE_B64 /
 # CUSTOMER_KEYSTORE_PASS (android/dawadash-release.keystore, the key the installed app was signed with).
@@ -76,7 +76,7 @@ jobs:
           BADGING=$("$BT/aapt2" dump badging "$RUNNER_TEMP/DawaDash-Customer.apk")
           echo "$BADGING" | head -n 1
           echo "$BADGING" | grep -q "name='com.dawadash.customer'"
-          echo "$BADGING" | grep -q "versionCode='13'"
+          echo "$BADGING" | grep -q "versionCode='14'"
 
       - name: Publish website + APK to EC2
         env:

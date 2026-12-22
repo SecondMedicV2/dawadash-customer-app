@@ -52,11 +52,12 @@ import java.util.List;
 
 /**
  * Thin native shell around the hosted DawaDash customer web app.
- * The app itself is loaded live from the EC2 server (dawadash.secondmedic.com), so every web deploy
- * reaches installed APKs on next launch without reinstalling.
+ * The app itself is loaded live from Firebase Hosting (dawadash-customer.web.app), so every web deploy
+ * reaches installed APKs on next launch without reinstalling. Not from dawadash.secondmedic.com: that server's
+ * Permissions-Policy header turns the camera and location off for its pages.
  */
 public class MainActivity extends Activity {
-    static final String APP_URL = "https://dawadash.secondmedic.com/";
+    static final String APP_URL = "https://dawadash-customer.web.app/";
     private static final List<String> APP_HOSTS = Arrays.asList(
             "dawadash.secondmedic.com", "dawadash-customer.web.app", "dawadash-customer.firebaseapp.com");
 

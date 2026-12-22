@@ -68,7 +68,7 @@ Docs: https://docs.expo.dev/eas/index.md
 - **How deploys work**: GitHub Actions builds and deploys to EC2. A local commit deploys nothing; pushing a feature branch or opening a pull request only runs tests. A site changes only when code reaches its deploy branch.
 - **Customer site & APK** (`https://dawadash.secondmedic.com`):
   - Separate repo: `SecondMedicV2/dawadash-customer-app` (`apps/customer-app` is its own git repository) | Deploys on push to: `main`
-  - Workflows: `ec2.yml` (runs `npm test` first) and `firebase-hosting-merge.yml` (also deploys to `dawadash-customer.web.app` for older APKs).
+  - Workflows: `ec2.yml` (runs `npm test` first) and `firebase-hosting-merge.yml` (also deploys to `dawadash-customer.web.app`, which the APK opens since 1.4.3: keep it).
   - Customer changes must be committed and pushed in this repo; pushing the root DawaDash repo does not carry them.
   - The customer APK loads the live website, so pushes reach phones the next time users open the app. Only changes in `android/` require a new APK.
 - **Retailer & API repo** (`SecondMedicV2/dawadash-RetailerRider`, `https://dawadash-retailer.secondmedic.com`, `/download/`, `https://dawadash-api.secondmedic.com`):
