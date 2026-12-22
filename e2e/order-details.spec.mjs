@@ -142,3 +142,14 @@ test('a delivered order offers a rating and no changes', async ({ page }) => {
   await expect(page.getByText('OTP 4321')).toHaveCount(0);
   await expect(page.getByText('Change this order')).toHaveCount(0);
 });
+
+test('refreshing the page, at the address the live site has a folder for, shows the same order', async ({ page }) => {
+  await open(page, 'store_accepted');
+  await expect(page).toHaveURL(/\/order\?orderId=o1$/);
+  await page.goto('/order/?orderId=o1');
+  await expect(page.getByText('Order progress')).toBeVisible();
+  await expect(page.getByText('OTP 4321').filter({ visible: true }).first()).toBeVisible();
+  await page.getByRole('link', { name: 'Main, back' }).click();
+  await expect(page.getByText('Order progress')).toBeHidden();
+  await expect(page.getByRole('tab', { name: 'Orders' }).filter({ visible: true }).first()).toBeVisible();
+});

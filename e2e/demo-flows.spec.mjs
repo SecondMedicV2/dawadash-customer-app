@@ -51,7 +51,7 @@ test('DawaDash demo flows: devices, lab booking/report, subscription, pharmacist
   if (noSubs) {
     await page.getByRole('button', { name: 'Start auto-refill' }).click({ force: true });
   }
-  await expect(page.getByText('Glycomet 500 SR', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Glycomet 500 SR', { exact: true }).filter({ visible: true }).first()).toBeVisible();
   await expect(page.getByText('ACTIVE', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('30d').first()).toBeVisible();
 });
