@@ -17,7 +17,7 @@ export function removeTemporaryPhoto(uri) {
 }
 
 export async function compressPrescriptionPhoto(asset) {
-  const attempts = [[1600, 0.8], [1600, 0.6], [1200, 0.65], [960, 0.5]];
+  const attempts = [[2200, 0.7], [1600, 0.8], [1600, 0.6], [1200, 0.65], [960, 0.5]];
   const longestSide = Math.max(asset.width, asset.height);
   for (const [maxSide, compress] of attempts) {
     const context = ImageManipulator.manipulate(asset.uri);

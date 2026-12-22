@@ -9,7 +9,7 @@ The app in this folder is an Expo / React Native mobile application targeting **
 | Medicine search and catalog browsing | **Medicines** tab: search by name, salt, or brand; filter the sample catalog; inspect product and composition details. |
 | Same-composition alternatives | Medicine card: display alternatives only when form, ingredient, strength, and unit match; selecting an alternative requires an explicit confirmation. |
 | Cart and order placement | **Cart** tab: adjust quantities, select a camera photo or PDF, then create a medicine order request. No payment or fulfillment is simulated. |
-| Prescription upload | Cart → **Take a photo** or **Choose an image**. The current adapter records a local demo selection; secure upload and verification are not implemented. |
+| Prescription upload | Cart → **Take a photo** or **Choose an image**. The file goes to private storage, `POST /v2/prescriptions/:id/read` reads it, and medicines that match the pharmacy's stock are added to the cart. Anything unreadable or out of stock leads to calling the pharmacy or sending it the prescription on WhatsApp. |
 | Prescription refills | **Refills** tab: choose a sample saved prescription and submit a refill order request directly. Real prescription history and refill eligibility are not connected. |
 | Pathology bookings | **Labs** tab: choose a sample test and submit a booking request directly. The request is local until a lab partner is integrated. |
 | Order requests | **Orders** tab: view local medicine and refill requests, clearly marked as not sent. |
