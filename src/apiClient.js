@@ -223,6 +223,8 @@ export const customerApi = {
       headers: { 'Idempotency-Key': idempotencyKey },
     }),
   listOrders: () => apiRequest(`${apiPrefix}/orders`),
+  getOrder: (orderId) => apiRequest(`${apiPrefix}/orders/${encodeURIComponent(orderId)}`),
+  changeOrder: (orderId, payload) => apiRequest(`${apiPrefix}/orders/${encodeURIComponent(orderId)}`, { method: 'PATCH', body: payload }),
   health: () => apiRequest(`${apiPrefix}/health`, { token: null }),
   createRazorpayOrder: (orderId) => apiRequest(`${apiPrefix}/payments/orders/${encodeURIComponent(orderId)}`),
   verifyRazorpayPayment: (orderIdOrPayload, maybePayload) => {

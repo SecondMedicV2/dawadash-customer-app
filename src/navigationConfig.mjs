@@ -16,6 +16,7 @@ export const linking = {
         },
       },
       Scanner: 'scanner',
+      OrderDetails: 'orders/:orderId',
       Refills: 'refills',
       Labs: 'lab-booking',
       Login: 'login',

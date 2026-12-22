@@ -688,6 +688,10 @@ export function AppProvider({ children, services = customerServices, api = custo
     return res.order;
   }, [api, refreshCustomerData]);
 
+  /** null when this data source has no single-order call (demo mode): the list entry is shown instead. */
+  const fetchOrder = useCallback(async (orderId) => (api.getOrder ? (await api.getOrder(orderId)).order : null), [api]);
+  const changeOrder = useCallback((orderId, payload) => api.changeOrder(orderId, payload), [api]);
+
   const fetchOrderTracking = useCallback((orderId) => api.getOrderTracking(orderId), [api]);
 
   const markNotificationRead = useCallback(async (notifId) => {
@@ -924,6 +928,8 @@ export function AppProvider({ children, services = customerServices, api = custo
     verifyRazorpayPayment,
     retryOrderPayment,
     cancelCustomerOrder,
+    fetchOrder,
+    changeOrder,
     fetchOrderTracking,
     markNotificationRead,
     submitOrderReview,

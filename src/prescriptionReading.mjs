@@ -22,10 +22,13 @@ export function callUrl(raw) {
   return phone ? `tel:+91${phone}` : null;
 }
 
-/** WhatsApp chat with the pharmacy, message ready to send. null for a landline: WhatsApp needs a mobile number. */
-export function whatsappUrl({ phone: raw, pharmacyName, customerName, shareLink, missing = [] }) {
+/** WhatsApp chat with the message ready to send. null for a landline: WhatsApp needs a mobile number. */
+export function whatsappChatUrl(raw, message) {
   const phone = indianPhone(raw);
-  if (!phone || !/^[6-9]/.test(phone)) return null;
+  return phone && /^[6-9]/.test(phone) ? `https://wa.me/91${phone}?text=${encodeURIComponent(message)}` : null;
+}
+
+export function whatsappUrl({ phone, pharmacyName, customerName, shareLink, missing = [] }) {
   const lines = [
     `Hello ${pharmacyName || ''}`.trim() + ',',
     shareLink
@@ -35,7 +38,7 @@ export function whatsappUrl({ phone: raw, pharmacyName, customerName, shareLink,
     missing.length ? `I could not add in the app: ${missing.join(', ')}` : null,
     customerName || null,
   ].filter(Boolean);
-  return `https://wa.me/91${phone}?text=${encodeURIComponent(lines.join('\n\n'))}`;
+  return whatsappChatUrl(phone, lines.join('\n\n'));
 }
 
 const label = (item) => {

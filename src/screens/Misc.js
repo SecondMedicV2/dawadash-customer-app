@@ -91,7 +91,9 @@ export function ScannerScreen({ navigation, route }) {
     return (
       <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
         <PrescriptionResult reading={reading} cart={cart} setQty={setQty} customerName={user?.fullName}
-          onScanAgain={() => setReading(null)} onViewCart={() => navigation.popTo('Main', { screen: 'Cart' })} />
+          onScanAgain={() => setReading(null)}
+          // The prescription stays attached to the cart. With nothing in the cart yet, choose the medicines first.
+          onContinue={() => navigation.popTo('Main', { screen: Object.values(cart).some((n) => n > 0) ? 'Cart' : 'Medicines' })} />
       </ScrollView>
     );
   }

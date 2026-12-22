@@ -22,6 +22,7 @@ import { LoginScreen, OtpScreen } from './src/screens/Auth';
 import { CatalogScreen } from './src/screens/Catalog';
 import { CartScreen } from './src/screens/Cart';
 import { OrdersScreen } from './src/screens/Orders';
+import { OrderDetailsScreen } from './src/screens/OrderDetails';
 import { RefillsScreen } from './src/screens/Refills';
 import { LabsScreen } from './src/screens/Labs';
 import { ProductDetailsScreen } from './src/screens/ProductDetails';
@@ -203,6 +204,7 @@ function Root() {
       <Stack.Screen name="Refills" component={RefillsScreen} options={{ title: t('screenMyMedicines') }} />
       <Stack.Screen name="Labs" component={LabsScreen} options={{ title: 'Lab Tests' }} />
       <Stack.Screen name="ProductDetails" component={ProductDetailsScreen} options={{ title: 'Product details', headerShown: false }} />
+      <Stack.Screen name="OrderDetails" component={OrderDetailsScreen} options={{ title: t('screenOrderDetails') }} />
       <Stack.Screen name="Login" component={LoginScreen} options={{ title: t('login') }} />
       <Stack.Screen name="Otp" component={OtpScreen} options={{ title: t('screenEmailSignIn') }} />
     </Stack.Navigator>

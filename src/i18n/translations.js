@@ -8,6 +8,7 @@ export const en = {
   screenEmailSignIn: 'Email sign-in',
   screenProfile: 'My Profile',
   screenUploadRx: 'Upload Prescription',
+  screenOrderDetails: 'Order details',
 
   // Common
   loading: 'Loading…',
@@ -124,6 +125,7 @@ export const hi = {
   screenEmailSignIn: 'ईमेल साइन-इन',
   screenProfile: 'मेरी प्रोफ़ाइल',
   screenUploadRx: 'पर्चा अपलोड करें',
+  screenOrderDetails: 'ऑर्डर का विवरण',
 
   // Common
   loading: 'लोड हो रहा है…',

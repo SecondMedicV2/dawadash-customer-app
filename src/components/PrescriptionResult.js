@@ -47,7 +47,7 @@ function ContactPharmacy({ reading, summary, customerName }) {
       {call ? (
         <View style={{ gap: 10 }}>
           <T>{`Phone: ${store.phone}`}</T>
-          <Btn title="Call pharmacy" icon="phone" onPress={() => open(call)} />
+          <Btn title="Call pharmacy" icon="phone" variant="secondary" onPress={() => open(call)} />
           {whatsapp ? <Btn title="Send on WhatsApp" icon="whatsapp" variant="secondary" onPress={() => open(whatsapp)} /> : null}
           {whatsapp && reading.shareLink ? (
             <T style={{ fontSize: 12 }}>The message has a link to your prescription. Anyone with the link can open it for 24 hours.</T>
@@ -58,13 +58,13 @@ function ContactPharmacy({ reading, summary, customerName }) {
   );
 }
 
-export function PrescriptionResult({ reading, cart, setQty, customerName, onScanAgain, onViewCart }) {
+export function PrescriptionResult({ reading, cart, setQty, customerName, onScanAgain, onContinue }) {
   const summary = summarizeReading(reading);
   const { added, choose, notAdded, needsPharmacy } = summary;
   const storeId = reading.store?.id;
   const nothingRead = !reading.items.length;
+  const attached = reading.reason !== 'file_missing';
   const [failTitle, failText] = READING_MESSAGES[reading.reason] || READING_MESSAGES.reader_unavailable;
-  const inCart = [...added, ...choose.flatMap((c) => c.options)].some(({ item }) => cart[item.id]);
 
   return (
     <View style={{ gap: 14 }}>
@@ -72,6 +72,7 @@ export function PrescriptionResult({ reading, cart, setQty, customerName, onScan
         <Card style={{ backgroundColor: C.warnBg }}>
           <SectionTitle icon="alert-circle-outline" title={failTitle} style={{ marginBottom: 6 }} />
           <T>{failText}</T>
+          {attached ? <T style={{ marginTop: 6 }}>You can also continue and choose the medicines yourself. The pharmacist checks the prescription before your order is sent.</T> : null}
         </Card>
       ) : (
         <T>Compare this with your paper prescription. The pharmacist checks it again before your order is sent.</T>
@@ -121,9 +122,9 @@ export function PrescriptionResult({ reading, cart, setQty, customerName, onScan
         </Card>
       ) : null}
 
+      {attached ? <Btn title="Continue with prescription" icon="arrow-right" onPress={onContinue} /> : null}
       {needsPharmacy || choose.length ? <ContactPharmacy reading={reading} summary={summary} customerName={customerName} /> : null}
 
-      {inCart ? <Btn title="View cart" icon="cart-outline" onPress={onViewCart} /> : null}
       <Btn title="Scan again" icon="camera" variant="soft" onPress={onScanAgain} />
     </View>
   );
