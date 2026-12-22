@@ -132,21 +132,34 @@ function MedCard({ m, onAskPharmacist }) {
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <ProductThumb item={m} size={64} iconSize={30} style={c.thumb} onPress={() => navigation.navigate('ProductDetails', { item: m })} />
         <View style={{ flex: 1 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6 }}>
-            <Text style={{ flex: 1, fontSize: 12, fontWeight: '700', color: C.primary, letterSpacing: 0.3 }} numberOfLines={2}>
-              {m.brand.toUpperCase()}<Text style={{ fontSize: 12, color: C.muted, fontWeight: '600' }}>  •  {m.pack}</Text>
+          {(m.brand || m.pack) ? (
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6 }}>
+              <Text style={{ flex: 1, fontSize: 12, fontWeight: '700', color: C.primary, letterSpacing: 0.3 }} numberOfLines={2}>
+                {m.brand ? m.brand.toUpperCase() : ''}
+                {m.pack ? <Text style={{ fontSize: 12, color: C.muted, fontWeight: '600' }}>{m.brand ? `  •  ${m.pack}` : m.pack}</Text> : null}
+              </Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={`${label}. Tap for explanation.`} onPress={explainRx}>
+                <Badge text={m.prescriptionRequired ? t('rxBadge') : t('otcBadge')} tone={tone} icon={badgeIcon} />
+              </Pressable>
+            </View>
+          ) : (
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`${label}. Tap for explanation.`} onPress={explainRx}>
+                <Badge text={m.prescriptionRequired ? t('rxBadge') : t('otcBadge')} tone={tone} icon={badgeIcon} />
+              </Pressable>
+            </View>
+          )}
+          <Pressable accessibilityRole="button" accessibilityLabel={`View ${m.name} details`} onPress={() => navigation.navigate('ProductDetails', { item: m })}>
+            <Text style={{ fontSize: 18, fontWeight: '700', marginTop: 2 }}>{m.name}</Text>
+          </Pressable>
+          {(m.salt || m.strength || m.dosageForm) ? (
+            <Text style={{ fontSize: 13, color: C.text2, marginTop: 2 }}>
+              {[m.salt, m.strength, m.dosageForm].filter(Boolean).join(' · ')}
             </Text>
-            <Pressable accessibilityRole="button" accessibilityLabel={`${label}. Tap for explanation.`} onPress={explainRx}>
-              <Badge text={m.prescriptionRequired ? t('rxBadge') : t('otcBadge')} tone={tone} icon={badgeIcon} />
-            </Pressable>
-          </View>
-          <Text style={{ fontSize: 18, fontWeight: '700', marginTop: 2 }}>{m.name}</Text>
-          <Text style={{ fontSize: 13, color: C.text2, marginTop: 2 }}>
-            {m.salt} {m.strength ? `· ${m.strength}` : ''} {m.dosageForm ? `· ${m.dosageForm}` : ''}
-          </Text>
+          ) : null}
           {batchLine ? (
             <View style={[c.batch, expirySoon && { borderColor: C.warn, backgroundColor: C.warnBg }]}>
-              <Icon name={expirySoon ? 'alert-circle-outline' : 'package-outline'} size={14} color={expirySoon ? C.warnText : C.primaryDark} />
+              <Icon name={expirySoon ? 'alert-circle-outline' : 'package-variant-closed'} size={14} color={expirySoon ? C.warnText : C.primaryDark} />
               <Text style={{ flex: 1, fontSize: 11, fontWeight: '600', color: expirySoon ? C.warnText : C.text2 }}>
                 {batchLine}{expirySoon ? ' · Expiring soon' : ''}
               </Text>

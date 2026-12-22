@@ -24,6 +24,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
+import android.webkit.PermissionRequest;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -63,6 +64,7 @@ public class MainActivity extends Activity {
     private static final int REQ_CAMERA_PERMISSION = 1002;
     private static final int REQ_LOCATION_PERMISSION = 1003;
     private static final int REQ_NOTIFICATION_PERMISSION = 1004;
+    private static final int REQ_LIVE_CAMERA_PERMISSION = 1006;
     private static final int BG = 0xFFF8FAFC;
     private static final int PRIMARY = 0xFF0D9488;
     private static final int TEXT = 0xFF0F172A;
@@ -78,6 +80,7 @@ public class MainActivity extends Activity {
     private WebChromeClient.FileChooserParams pendingChooserParams;
     private String pendingGeoOrigin;
     private GeolocationPermissions.Callback pendingGeoCallback;
+    private PermissionRequest pendingCameraRequest;
     private Uri cameraOutputUri;
     private File cameraOutputFile;
     /** A tapped notification's data, kept until the web app asks for it (it may still be loading). */
@@ -374,7 +377,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        s.setMediaPlaybackRequiresUserGesture(true);
+        s.setMediaPlaybackRequiresUserGesture(false); // the live camera picture must start by itself
         s.setSupportZoom(false);
         s.setBuiltInZoomControls(false);
         s.setDisplayZoomControls(false);
@@ -447,6 +450,30 @@ public class MainActivity extends Activity {
                         Manifest.permission.ACCESS_FINE_LOCATION,
                         Manifest.permission.ACCESS_COARSE_LOCATION
                 }, REQ_LOCATION_PERMISSION);
+            }
+
+            /** Live camera in the prescription scanner: our own pages only, and the camera only (never the microphone). */
+            @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                Uri origin = request.getOrigin();
+                String[] wanted = request.getResources();
+                if (!"https".equals(origin.getScheme()) || !APP_HOSTS.contains(origin.getHost())
+                        || wanted.length != 1 || !PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(wanted[0])) {
+                    request.deny();
+                    return;
+                }
+                if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                    request.grant(wanted);
+                    return;
+                }
+                if (pendingCameraRequest != null) pendingCameraRequest.deny();
+                pendingCameraRequest = request;
+                requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_LIVE_CAMERA_PERMISSION);
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (request.equals(pendingCameraRequest)) pendingCameraRequest = null;
             }
 
             @Override
@@ -604,6 +631,14 @@ public class MainActivity extends Activity {
         if (requestCode == REQ_CAMERA_PERMISSION) {
             // Granted or not, still let the user pick an existing photo or PDF.
             if (filePathCallback != null) launchChooser(pendingChooserParams, true);
+            return;
+        }
+        if (requestCode == REQ_LIVE_CAMERA_PERMISSION) {
+            PermissionRequest request = pendingCameraRequest;
+            pendingCameraRequest = null;
+            if (request == null) return;
+            if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) request.grant(request.getResources());
+            else request.deny();
             return;
         }
         if (requestCode == REQ_LOCATION_PERMISSION) {

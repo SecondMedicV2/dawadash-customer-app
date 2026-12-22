@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { BRAND, C, shadow2 } from '../theme';
 import { Icon, notify, Text } from '../ui';
 import { useApp } from '../store';
+import { LiveCamera } from '../components/LiveCamera';
 import { PrescriptionResult } from '../components/PrescriptionResult';
 import { useRequireLogin } from '../useRequireLogin';
 import { compressPrescriptionPhoto, removeTemporaryPhoto } from '../prescriptionPhoto';
@@ -20,6 +22,12 @@ export function ScannerScreen({ navigation, route }) {
   const requireLogin = useRequireLogin();
   const [busy, setBusy] = useState(null); // null | 'picking' | 'uploading' | 'reading'
   const [reading, setReading] = useState(null);
+  const camera = useRef(null);
+  const [live, setLive] = useState(false);
+  const focused = useIsFocused();
+  const window = useWindowDimensions();
+  // Paper is upright: a 3:4 frame, as long as the shutter button stays on the screen.
+  const frameHeight = Math.max(280, Math.min((window.width - 64) * 4 / 3, window.height - 400, 560));
 
   const select = async (source, pick) => {
     if (!requireLogin('Log in to scan your prescription. It is kept private to you and your pharmacy.')) return;
@@ -65,6 +73,8 @@ export function ScannerScreen({ navigation, route }) {
   };
 
   const takePhoto = () => select('camera', async () => {
+    if (live) return { assets: [await camera.current.capture()] };
+    // No live picture (refused, no camera, older app): the phone's own camera.
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
       notify('Camera permission needed', 'Allow camera access or choose a PDF.');
@@ -100,14 +110,15 @@ export function ScannerScreen({ navigation, route }) {
           </View>
         </View>
 
-        <View style={s.frame}>
+        <View style={[s.frame, { height: frameHeight }]}>
+          {focused && route.params?.start !== 'pdf' ? <LiveCamera ref={camera} onLive={setLive} /> : null}
           <Corner style={{ top: 0, left: 0, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: 14 }} />
           <Corner style={{ top: 0, right: 0, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: 14 }} />
           <Corner style={{ bottom: 0, left: 0, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: 14 }} />
           <Corner style={{ bottom: 0, right: 0, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: 14 }} />
-          <Icon name="file-document-outline" size={64} color={C.softMint} />
-          <View style={s.align} accessibilityLiveRegion="polite"><Text style={{ color: C.white, fontSize: 13, fontWeight: '700', letterSpacing: 0.4 }}>{BUSY_TEXT[busy] || 'ALIGN PRESCRIPTION WITHIN FRAME'}</Text></View>
-          <Text style={{ color: C.softMint, fontSize: 12, textAlign: 'center', marginTop: 10, paddingHorizontal: 12 }}>{BRAND.brand.disclaimers.prescriptionImage}</Text>
+          {live ? null : <Icon name="file-document-outline" size={64} color={C.softMint} />}
+          <View style={[s.align, live && s.alignLive]} accessibilityLiveRegion="polite"><Text style={{ color: C.white, fontSize: 13, fontWeight: '700', letterSpacing: 0.4 }}>{BUSY_TEXT[busy] || 'ALIGN PRESCRIPTION WITHIN FRAME'}</Text></View>
+          {live ? null : <Text style={{ color: C.softMint, fontSize: 12, textAlign: 'center', marginTop: 10, paddingHorizontal: 12 }}>{BRAND.brand.disclaimers.prescriptionImage}</Text>}
         </View>
 
         <View style={{ flexDirection: 'row', justifyContent: 'center', marginTop: 16 }}>
@@ -138,9 +149,10 @@ const s = StyleSheet.create({
   panel: { backgroundColor: C.text, borderRadius: 24, padding: 16, ...shadow2 },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   hint: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8 },
-  frame: { marginTop: 16, height: 320, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.05)', alignItems: 'center', justifyContent: 'center', padding: 20 },
+  frame: { marginTop: 16, overflow: 'hidden', borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.05)', alignItems: 'center', justifyContent: 'center', padding: 20 },
   corner: { position: 'absolute', width: 36, height: 36, borderColor: C.softMint },
   align: { marginTop: 14, backgroundColor: C.primaryDark, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8 },
+  alignLive: { position: 'absolute', bottom: 14 },
   modeOn: { backgroundColor: C.primaryDark, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8 },
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18, paddingHorizontal: 12 },
   side: { width: 56, height: 56, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center', gap: 2 },

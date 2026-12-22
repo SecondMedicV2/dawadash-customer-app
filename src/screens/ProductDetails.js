@@ -58,7 +58,7 @@ export function ProductDetailsScreen({ route }) {
 
       {batchLine ? (
         <View style={s.batch}>
-          <Icon name={item.expirySoon ? 'alert-circle-outline' : 'package-outline'} size={14} color={item.expirySoon ? C.warnText : C.primaryDark} />
+          <Icon name={item.expirySoon ? 'alert-circle-outline' : 'package-variant-closed'} size={14} color={item.expirySoon ? C.warnText : C.primaryDark} />
           <Text style={{ flex: 1, fontSize: 11, fontWeight: '600', color: item.expirySoon ? C.warnText : C.text2 }}>{batchLine}{item.expirySoon ? ' · Expiring soon' : ''}</Text>
         </View>
       ) : null}

@@ -104,16 +104,27 @@ export function ProductThumb({ item, size = 64, iconSize = 28, iconColor = C.pri
 
       {expanded && hasImage ? (
         <Modal transparent visible animationType="fade" onRequestClose={closeExpanded}>
-          <Pressable style={s.modalBackdrop} accessibilityLabel="Close image" onPress={closeExpanded} />
-          <View style={s.modalBox}>
-            <Pressable accessibilityLabel="Close image" onPress={closeExpanded} style={s.close}>
-              <Icon name="close-outline" size={24} color={C.text} />
+          <Pressable style={s.modalBackdrop} accessibilityLabel="Close image" onPress={closeExpanded}>
+            <Pressable style={s.modalCard} onPress={(e) => e?.stopPropagation?.()}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close image" onPress={closeExpanded} style={s.close}>
+                <Icon name="close" size={22} color={C.text} />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={onPress ? `View ${item?.name || 'product'} details` : 'Close image'}
+                onPress={onPress ? viewDetails : closeExpanded}
+                style={s.modalImageWrap}
+              >
+                <Image source={source} style={s.modalImage} resizeMode="contain" accessibilityLabel={item?.name || 'Product image'} />
+              </Pressable>
+              <Text style={s.modalLabel}>{item?.name || 'Product image'}</Text>
+              {onPress ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={`View ${item?.name || 'product'} details`} onPress={viewDetails} style={s.detailsBtn}>
+                  <Text style={s.detailsBtnText}>View product details</Text>
+                </Pressable>
+              ) : null}
             </Pressable>
-            <Pressable accessibilityLabel={`View ${item?.name || 'product'} details`} onPress={viewDetails}>
-              <Image source={source} style={s.modalImage} resizeMode="contain" accessibilityLabel={item?.name || 'Product image'} />
-            </Pressable>
-            <Text style={s.modalLabel}>{item?.name || 'Product image'}</Text>
-          </View>
+          </Pressable>
         </Modal>
       ) : null}
     </>
@@ -140,37 +151,60 @@ const s = StyleSheet.create({
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: 'rgba(0,0,0,0.65)',
     justifyContent: 'center',
     alignItems: 'center',
+    padding: 20,
   },
-  modalBox: {
-    position: 'absolute',
-    top: 0, left: 0, right: 0, bottom: 0,
-    justifyContent: 'center',
-    alignItems: 'center',
+  modalCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: C.white,
+    borderRadius: 20,
     padding: 16,
+    alignItems: 'center',
   },
   close: {
     position: 'absolute',
-    top: 8, right: 8,
+    top: 10,
+    right: 10,
     zIndex: 5,
-    backgroundColor: 'rgba(255,255,255,0.9)',
-    borderRadius: 22,
+    backgroundColor: C.teal50,
+    borderRadius: 18,
     padding: 6,
+  },
+  modalImageWrap: {
+    width: '100%',
+    height: 280,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 12,
   },
   modalImage: {
     width: '100%',
-    height: '100%',
+    height: 280,
     resizeMode: 'contain',
     backgroundColor: C.white,
     borderRadius: 12,
   },
   modalLabel: {
-    marginTop: 8,
-    fontSize: 14,
+    marginTop: 12,
+    fontSize: 16,
     fontWeight: '700',
     color: C.text,
     textAlign: 'center',
+  },
+  detailsBtn: {
+    marginTop: 12,
+    width: '100%',
+    backgroundColor: C.primaryDark,
+    borderRadius: 12,
+    paddingVertical: 11,
+    alignItems: 'center',
+  },
+  detailsBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: C.white,
   },
 });
