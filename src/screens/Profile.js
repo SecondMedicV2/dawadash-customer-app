@@ -6,6 +6,7 @@ import { DemoBanner } from '../components/DemoBanner';
 import { useTranslation } from '../i18n';
 import { inrPaise } from '../apiClient';
 import { BRAND, C, shadow2 } from '../theme';
+import { PasswordCard } from '../components/PasswordForm';
 import { AskPharmacistModal } from '../components/AskPharmacistModal';
 
 const initials = (name = '') => name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase() || 'ME';
@@ -347,6 +348,8 @@ export function ProfileScreen({ navigation }) {
           <Row icon="flask-outline" title="Lab tests & reports" sub={`${labBookings.length} lab booking${labBookings.length === 1 ? '' : 's'}`} onPress={() => navigation.navigate('Main', { screen: 'Lab Tests' })} />
         </Card>
       </View>
+
+      <PasswordCard />
 
       <Btn title={`Log out of ${BRAND.brand.name}`} icon="logout" variant="danger"
         onPress={() => confirmAction('Log out?', `Signed in as ${user.email || user.phone || user.name}.`, 'Log out', () => { logout(); navigation.popTo('Main'); })} />

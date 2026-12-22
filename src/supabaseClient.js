@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { offerPasswordAfterGoogle } from './accountPassword.mjs';
 
 const supabaseUrl = (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_SUPABASE_URL) || 'https://placeholder.supabase.co';
 const supabaseAnonKey = (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_SUPABASE_ANON_KEY) || 'placeholder-anon-key';
@@ -55,6 +56,7 @@ export function normalizePhone10(raw) {
 }
 
 export async function signInWithGoogle() {
+  offerPasswordAfterGoogle();
   const native = typeof window !== 'undefined' ? window.DawaDashNative : undefined;
   if (native && typeof native.openGoogleSignIn === 'function') {
     const { data, error } = await supabase.auth.signInWithOAuth({

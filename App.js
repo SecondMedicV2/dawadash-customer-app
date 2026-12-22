@@ -27,6 +27,7 @@ import { LabsScreen } from './src/screens/Labs';
 import { ProductDetailsScreen } from './src/screens/ProductDetails';
 import { ScannerScreen } from './src/screens/Misc';
 import { ProfileScreen } from './src/screens/Profile';
+import { CreatePasswordOverlay } from './src/components/PasswordForm';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -309,6 +310,7 @@ export default function App() {
             <StatusBar style={BRAND.brand.theme.statusBarStyle} />
             <Root />
             <MandatoryPhoneOverlay />
+            <CreatePasswordOverlay />
             <ModalHost />
           </NavigationContainer>
         </AppProvider>
