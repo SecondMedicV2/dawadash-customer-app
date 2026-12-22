@@ -189,16 +189,29 @@ export const customerApi = {
     return (data.items || []).map((it) => mapOfferToMedicine({ ...it, storeId: targetStore, retailerId: targetStore, retailerName: data.store?.pharmacyName }));
   },
   requestPrescriptionUploadUrl: (payload) => apiRequest(`${apiPrefix}/prescriptions/upload-url`, { method: 'POST', body: payload }),
-  uploadPrescription: async (payload) => {
+  uploadPrescription: async ({ file, ...payload }) => {
+    if (!file) throw new ApiError('The prescription file is missing.', 400, 'FILE_MISSING');
     const res = await apiRequest(`${apiPrefix}/prescriptions/upload-url`, { method: 'POST', body: payload });
-    if (payload.fileBytes && res?.upload?.signedUrl) {
-      await fetch(res.upload.signedUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': payload.mimeType || 'image/jpeg' },
-        body: payload.fileBytes,
-      });
-    }
+    // The file goes straight to private storage, not through the API.
+    const put = await fetch(res.upload.signedUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': payload.mimeType || 'image/jpeg' },
+      body: file,
+    });
+    if (!put.ok) throw new ApiError('The prescription did not upload. Please try again.', put.status, 'UPLOAD_FAILED');
     return res.prescription;
+  },
+  readPrescription: async (prescriptionId, store) => {
+    const data = await apiRequest(`${apiPrefix}/prescriptions/${encodeURIComponent(prescriptionId)}/read`, { method: 'POST', body: { storeId: store.id } });
+    const toMedicine = (item) => mapOfferToMedicine({ ...item, retailerId: store.id, retailerName: store.pharmacyName });
+    return {
+      ...data,
+      items: (data.items || []).map((it) => ({
+        ...it,
+        item: it.item ? toMedicine(it.item) : null,
+        options: (it.options || []).map((o) => ({ ...o, item: toMedicine(o.item) })),
+      })),
+    };
   },
   getPrescriptionUrl: (prescriptionId) => apiRequest(`${apiPrefix}/prescriptions/${encodeURIComponent(prescriptionId)}/url`),
   quoteOrder: (payload) => apiRequest(`${apiPrefix}/orders/quote`, { method: 'POST', body: payload }),

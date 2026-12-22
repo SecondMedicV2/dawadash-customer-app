@@ -11,6 +11,7 @@ import {
   saveStoredSession,
 } from './apiClient';
 import { DEMO_USER } from './localData';
+import { mergeIntoCart } from './prescriptionReading.mjs';
 import {
   formatAreaLabel,
   reverseGeocodePlace,
@@ -565,26 +566,56 @@ export function AppProvider({ children, services = customerServices, api = custo
   }, [api, refreshCustomerData]);
 
   // Prescriptions & Orders
-  const attachPrescription = useCallback(async (input) => {
+  const uploadPrescriptionFile = useCallback((input, orderId) => api.uploadPrescription({
+    source: input.source,
+    mimeType: input.mimeType || (input.source === 'pdf' ? 'application/pdf' : 'image/jpeg'),
+    fileName: input.file?.name || input.fileName || undefined,
+    ...(orderId ? { orderId } : {}),
+    file: input.file,
+  }), [api]);
+
+  // A picked photo is only a temporary address that is cleared after use, so keep the file itself.
+  const withFile = useCallback(async (input) => (
+    input.file ? input : { ...input, file: await (await fetch(input.uri)).blob() }
+  ), []);
+
+  const attachPrescription = useCallback(async (picked) => {
+    const input = await withFile(picked);
     if (loadStoredSession().token) {
-      const saved = await api.uploadPrescription({
-        source: input.source,
-        mimeType: input.mimeType,
-        fileName: input.file?.name || input.fileName || undefined,
-      });
+      const saved = await uploadPrescriptionFile(input);
       setPrescription({ ...input, id: saved.id, status: saved.status });
       return saved;
     }
     const localDraft = await (services.uploadPrescription || services.attachPrescription)(input);
-    setPrescription({ ...localDraft, draftOnly: true });
+    setPrescription({ ...input, ...localDraft, draftOnly: true });
     return localDraft;
-  }, [api, services]);
+  }, [services, uploadPrescriptionFile, withFile]);
 
-  const replaceOrderPrescription = useCallback(async (orderId, input) => {
-    const updated = await attachPrescription(input);
-    if (!orderId) return updated;
-    return updated;
-  }, [attachPrescription]);
+  const replaceOrderPrescription = useCallback(
+    async (orderId, input) => uploadPrescriptionFile(await withFile(input), orderId),
+    [uploadPrescriptionFile, withFile],
+  );
+
+  /** Reads an uploaded prescription and puts the medicines that match this pharmacy's stock into the cart. */
+  const readPrescription = useCallback(async (prescriptionId) => {
+    const store = selectedRetailer;
+    if (!store) return { reason: 'no_store', items: [], store: null };
+    if (!api.readPrescription) return { reason: 'reader_unavailable', items: [], store };
+    let reading;
+    try {
+      reading = await api.readPrescription(prescriptionId, store);
+    } catch {
+      return { reason: 'reader_unavailable', items: [], store };
+    }
+    const matched = reading.items.filter((it) => it.status === 'matched');
+    const offered = [...matched.map((it) => it.item), ...reading.items.flatMap((it) => it.options.map((o) => o.item))];
+    setKnownMedicines((prev) => ({ ...prev, ...Object.fromEntries(offered.map((m) => [m.id, m])) }));
+    if (matched.length) {
+      setCart((prev) => mergeIntoCart(prev, matched));
+      setCartRetailerId(store.id);
+    }
+    return { ...reading, store };
+  }, [api, selectedRetailer]);
 
   const fetchQuote = useCallback(async ({ fulfillmentMode, addressId, deliveryAddress, items }) => {
     const retailerId = cartRetailerId || selectedRetailerId;
@@ -607,12 +638,9 @@ export function AppProvider({ children, services = customerServices, api = custo
     if (!retailerId) throw new Error('Select a nearby verified pharmacy before placing an order.');
 
     let resolvedRxId = prescriptionId || prescription?.id || null;
-    if (prescription && (!resolvedRxId || !String(resolvedRxId).startsWith('rx-'))) {
-      const savedRx = await api.uploadPrescription({
-        source: prescription.source,
-        mimeType: prescription.mimeType,
-        fileName: prescription.file?.name || undefined,
-      });
+    // Already uploaded prescriptions keep their id; only one picked before signing in still has to be sent.
+    if (prescription && (!resolvedRxId || prescription.draftOnly)) {
+      const savedRx = await uploadPrescriptionFile(prescription);
       resolvedRxId = savedRx.id;
     }
 
@@ -634,7 +662,7 @@ export function AppProvider({ children, services = customerServices, api = custo
     const ordList = await api.listOrders().catch(() => ({ orders: [res.order] }));
     setOrders(ordList.orders || [res.order]);
     return res.order;
-  }, [api, cartRetailerId, selectedRetailerId, prescription, clearCart]);
+  }, [api, cartRetailerId, selectedRetailerId, prescription, clearCart, uploadPrescriptionFile]);
 
   const initiateRazorpayOrder = useCallback((orderId) => api.createRazorpayOrder(orderId), [api]);
 
@@ -901,6 +929,7 @@ export function AppProvider({ children, services = customerServices, api = custo
     listOrders,
     attachPrescription,
     replaceOrderPrescription,
+    readPrescription,
     placeLabBooking,
     subscribeOrderStatus,
   };
