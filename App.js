@@ -25,6 +25,7 @@ import { OrdersScreen } from './src/screens/Orders';
 import { OrderDetailsScreen } from './src/screens/OrderDetails';
 import { RefillsScreen } from './src/screens/Refills';
 import { LabsScreen } from './src/screens/Labs';
+import { LabPaymentOverlay } from './src/screens/LabBookings';
 import { ProductDetailsScreen } from './src/screens/ProductDetails';
 import { ScannerScreen } from './src/screens/Misc';
 import { ProfileScreen } from './src/screens/Profile';
@@ -230,6 +231,10 @@ export default function App() {
       navigationRef.navigate('Refills');
       return true;
     }
+    if (data?.labBookingId) {
+      navigationRef.navigate('Main', { screen: 'Lab Tests', params: { showBookings: data.notificationId || Date.now() } });
+      return true;
+    }
     if (!data?.orderId) return false;
     navigationRef.navigate('Main', {
       screen: 'Orders',
@@ -313,6 +318,7 @@ export default function App() {
             <Root />
             <MandatoryPhoneOverlay />
             <CreatePasswordOverlay />
+            <LabPaymentOverlay />
             <ModalHost />
           </NavigationContainer>
         </AppProvider>

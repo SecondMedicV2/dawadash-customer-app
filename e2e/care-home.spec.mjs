@@ -6,7 +6,7 @@ test('customer home opens care actions and returns to medicine search', async ({
   await page.goto('/?demo=1');
   await expect(page.getByText('Care, delivered')).toBeVisible();
   await page.getByRole('button', { name: 'Lab tests', exact: true }).click();
-  await expect(page.getByText('Home collection', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Popular packages')).toBeVisible();
   await page.getByRole('tab', { name: 'Medicines' }).click();
   await page.getByRole('button', { name: 'My orders', exact: true }).click();
   await expect(page.getByText('My Orders', { exact: true }).first()).toBeVisible();

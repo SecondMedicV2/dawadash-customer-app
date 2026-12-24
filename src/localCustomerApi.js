@@ -6,13 +6,13 @@ import {
   LAB_TESTS,
   MEDICINES,
   addDays,
+  readDemoState,
   uid,
   updateDemoState,
 } from './localData';
 
 const medicineById = new Map(MEDICINES.map((item) => [item.id, item]));
-const testById = new Map(LAB_TESTS.map((item) => [item.id, item]));
-const packageById = new Map(CHECKUP_PACKAGES.map((item) => [item.id, item]));
+const labItemById = new Map([...LAB_TESTS, ...CHECKUP_PACKAGES].map((item) => [item.id, item]));
 
 function quoteForItems(items, fulfillmentMode = 'store_delivery') {
   let mrpTotalPaise = 0;
@@ -53,43 +53,6 @@ function quoteForItems(items, fulfillmentMode = 'store_delivery') {
     items: lines,
     changes: [],
   };
-}
-
-function reportForTest(testId) {
-  const test = testById.get(testId);
-  if (!test) return null;
-  return {
-    reportId: `rpt-${testId}`,
-    patientName: 'Demo Patient',
-    labName: 'DawaDash Demo Diagnostics',
-    collectedAt: new Date().toISOString(),
-    tests: test.tests.map((name, index) => ({
-      name,
-      result: index % 2 === 0 ? 'Normal' : 'Within range',
-      unit: index % 2 === 0 ? '' : '—',
-      range: 'Reference range',
-      flag: 'Normal',
-    })),
-    summary: 'Demo result generated from the selected test or package.',
-    disclaimer: 'Demo report with synthetic results. Not for medical decisions.',
-  };
-}
-
-function reportForBooking(booking) {
-  if (booking.packageId) {
-    const pkg = packageById.get(booking.packageId);
-    if (!pkg) return null;
-    return {
-      reportId: `rpt-${pkg.id}`,
-      patientName: 'Demo Patient',
-      labName: 'DawaDash Demo Diagnostics',
-      collectedAt: new Date().toISOString(),
-      tests: pkg.tests.flatMap((testId) => reportForTest(testId)?.tests || []),
-      summary: 'Demo package report with synthetic results.',
-      disclaimer: 'Demo report with synthetic results. Not for medical decisions.',
-    };
-  }
-  return reportForTest(booking.testId);
 }
 
 export const localCustomerApi = {
@@ -337,41 +300,27 @@ export const localCustomerApi = {
   },
 
   async listLabBookings() {
-    return { bookings: updateDemoState((draft) => undefined).bookings };
+    return { bookings: readDemoState().bookings };
   },
 
-  async createLabBooking(payload = {}) {
-    const pkg = payload.packageId ? packageById.get(payload.packageId) : null;
-    const test = !pkg ? testById.get(payload.testId) : null;
-    if (!pkg && !test) throw new Error('Choose a lab test or checkup package.');
-    const amountPaise = (pkg ? pkg.price : test.price) * 100;
+  async createLabBooking({ itemIds, totalPaise, patient, phone, addressLine, pincode, slotStart }) {
     const booking = {
-      id: uid('lab'),
-      testId: pkg ? null : test.id,
-      packageId: pkg ? pkg.id : null,
-      testName: pkg ? null : test.name,
-      packageName: pkg ? pkg.name : null,
-      collectionMode: payload.collectionMode || 'home',
-      amountPaise,
-      status: 'report_ready',
-      reportReady: true,
-      labName: 'DawaDash Demo Diagnostics',
-      collectedAt: new Date().toISOString(),
-      createdAt: new Date().toISOString(),
-      sampleCollectedAt: new Date().toISOString(),
-      customer: {
-        fullName: payload.customer?.fullName || DEMO_USER.fullName,
-        phone: payload.customer?.phone || DEMO_USER.rawPhone,
-        addressLine: payload.customer?.addressLine || DEMO_ADDRESS.addressLine,
-        pincode: payload.customer?.pincode || DEMO_ADDRESS.pincode,
-      },
-      preferredSlot: payload.preferredSlot || null,
-      report: reportForBooking({ testId: test?.id, packageId: pkg?.id }),
+      id: uid('lab'), bookingNumber: `LAB-DEMO-${readDemoState().bookings.length + 1}`, status: 'BOOKED', patient, phone, addressLine, pincode, slotStart, totalPaise,
+      items: itemIds.map((id) => labItemById.get(id)).map((i) => ({ id: i.id, name: i.name, pricePaise: i.price * 100, fasting: i.fasting })),
+      technician: null, paymentMethod: null, closeReason: null, reportUploadedAt: null, createdAt: new Date().toISOString(),
     };
-    updateDemoState((draft) => {
-      draft.bookings = [booking, ...draft.bookings];
-    });
+    updateDemoState((draft) => { draft.bookings = [booking, ...draft.bookings]; });
     return { booking };
+  },
+
+  async changeLabBooking(id, action, { slotStart }) {
+    const patch = action === 'cancel' ? { status: 'CANCELLED' } : { slotStart };
+    const next = updateDemoState((draft) => { draft.bookings = draft.bookings.map((b) => (b.id === id ? { ...b, ...patch } : b)); });
+    return { booking: next.bookings.find((b) => b.id === id) };
+  },
+
+  async getLabReport() {
+    return { url: URL.createObjectURL(new Blob(['Demo lab report with made-up results. Not for medical decisions.'], { type: 'text/plain' })) };
   },
 
   async uploadPrescription(input = {}) {
@@ -404,4 +353,4 @@ export const localCustomerApi = {
   },
 };
 
-export { DEMO_ADDRESS, DEMO_RETAILER, DEMO_USER, reportForTest };
+export { DEMO_ADDRESS, DEMO_RETAILER, DEMO_USER };

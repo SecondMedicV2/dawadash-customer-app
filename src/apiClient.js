@@ -263,6 +263,11 @@ export const customerApi = {
     apiRequest(`${apiPrefix}/pharmacist/questions`, { method: 'POST', body: payload }),
   listPharmacistQuestions: () =>
     apiRequest(`${apiPrefix}/pharmacist/questions`),
+  listLabBookings: () => apiRequest(`${apiPrefix}/lab/bookings`),
+  createLabBooking: (payload) => apiRequest(`${apiPrefix}/lab/bookings`, { method: 'POST', body: payload }),
+  /** action: 'reschedule' ({ slotStart }) or 'cancel' ({ reason }) */
+  changeLabBooking: (id, action, payload) => apiRequest(`${apiPrefix}/lab/bookings/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: payload }),
+  getLabReport: (id) => apiRequest(`${apiPrefix}/lab/bookings/${encodeURIComponent(id)}/report`),
   listRefillReminders: () =>
     apiRequest(`${apiPrefix}/refill-reminders`),
   saveRefillReminder: (payload) =>

@@ -140,15 +140,6 @@ export function createProductionCustomerAdapter({
       return res.order;
     },
 
-    // Diagnostic lab bookings fail-closed until partner integration is approved
-    async createLabBooking() {
-      throw new ApiError(
-        'Diagnostic lab bookings are temporarily unavailable pending lab partner integration.',
-        503,
-        'LAB_PROVIDER_UNCONFIGURED',
-      );
-    },
-
     // Authoritative quote calculation
     async quoteOrder(input) {
       return api.quoteOrder(input);

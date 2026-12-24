@@ -18,7 +18,6 @@ export function createCustomerServices(adapter = {}) {
     uploadPrescription: adapter.uploadPrescription || adapter.attachPrescription || missing('Prescription upload'),
     attachPrescription: adapter.attachPrescription || adapter.uploadPrescription || missing('Prescription attachment'),
     createOrder: adapter.createOrder || missing('Medicine ordering'),
-    createLabBooking: adapter.createLabBooking || missing('Lab booking'),
     subscribeOrderStatus: adapter.subscribeOrderStatus || (() => undefined),
     attributeInstall: adapter.attributeInstall || missing('Attribution tracking'),
     recordWalkInInvite: adapter.recordWalkInInvite || missing('Walk-in referral tracking'),
@@ -43,14 +42,6 @@ export const localDemoAdapter = {
       prescriptionId: input.prescriptionId || null,
       items: input.items || [],
       status: 'pending_provider_confirmation',
-      createdAt: new Date().toISOString(),
-    };
-  },
-  async createLabBooking(input = {}) {
-    return {
-      id: `lab-${Date.now()}`,
-      testId: input.testId || 'lab-test',
-      status: 'pending_lab_partner_confirmation',
       createdAt: new Date().toISOString(),
     };
   },

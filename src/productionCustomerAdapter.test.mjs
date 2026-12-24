@@ -142,14 +142,6 @@ test('production adapter: subscribeOrderStatus delivers milestone updates and st
   assert.equal(trackingPollCount, countAfterUnsub);
 });
 
-test('production adapter: createLabBooking fails closed with 503 until partner integration is approved', async () => {
-  const adapter = createProductionCustomerAdapter({ api: {} });
-  await assert.rejects(
-    adapter.createLabBooking({ testId: 'lab-cbc' }),
-    (err) => err instanceof ApiError && err.status === 503 && err.code === 'LAB_PROVIDER_UNCONFIGURED',
-  );
-});
-
 test('production adapter: loginWithFirebase passes ID token to backend and persists session', async () => {
   let calledEndpoint = '';
   let calledBody = null;

@@ -1,5 +1,5 @@
 export const DEMO_MODE_KEY = 'dd_demo_mode';
-export const DEMO_STATE_KEY = 'dd_demo_state_v1';
+export const DEMO_STATE_KEY = 'dd_demo_state_v2';
 
 export const DEMO_USER = {
   id: 'demo-user',
@@ -352,135 +352,7 @@ export const MEDICINES = [
   },
 ];
 
-export const LAB_TESTS = [
-  {
-    id: 'lab-cbc',
-    name: 'Complete Blood Count (CBC)',
-    shortName: 'CBC',
-    category: 'Blood test',
-    sample: 'Blood',
-    price: 299,
-    mrp: 449,
-    reportTime: '6 hours',
-    duration: '10 min',
-    homeCollection: true,
-    tests: ['Hemoglobin', 'WBC', 'RBC', 'Platelets'],
-  },
-  {
-    id: 'lab-glucose',
-    name: 'Blood Glucose (Fasting)',
-    shortName: 'Glucose',
-    category: 'Blood test',
-    sample: 'Blood',
-    price: 149,
-    mrp: 249,
-    reportTime: '2 hours',
-    duration: '5 min',
-    homeCollection: true,
-    tests: ['Fasting plasma glucose'],
-  },
-  {
-    id: 'lab-lipid',
-    name: 'Lipid Profile',
-    shortName: 'Lipid',
-    category: 'Blood test',
-    sample: 'Blood',
-    price: 499,
-    mrp: 799,
-    reportTime: '8 hours',
-    duration: '10 min',
-    homeCollection: true,
-    tests: ['Total cholesterol', 'LDL', 'HDL', 'Triglycerides'],
-  },
-  {
-    id: 'lab-thyroid',
-    name: 'Thyroid Profile (TSH)',
-    shortName: 'Thyroid',
-    category: 'Blood test',
-    sample: 'Blood',
-    price: 699,
-    mrp: 999,
-    reportTime: '24 hours',
-    duration: '10 min',
-    homeCollection: true,
-    tests: ['TSH'],
-  },
-  {
-    id: 'lab-vitamin-d',
-    name: 'Vitamin D',
-    shortName: 'Vitamin D',
-    category: 'Micro-nutrient',
-    sample: 'Blood',
-    price: 1299,
-    mrp: 1799,
-    reportTime: '24 hours',
-    duration: '10 min',
-    homeCollection: true,
-    tests: ['25-OH Vitamin D'],
-  },
-];
-
-export const CHECKUP_PACKAGES = [
-  {
-    id: 'pkg-basic',
-    name: 'Basic Health Checkup',
-    shortName: 'Basic',
-    price: 999,
-    mrp: 1499,
-    reportTime: '24 hours',
-    duration: '30 min',
-    homeCollection: true,
-    tests: ['lab-cbc', 'lab-glucose', 'lab-lipid'],
-  },
-  {
-    id: 'pkg-diabetes',
-    name: 'Diabetes Care Plan',
-    shortName: 'Diabetes',
-    price: 799,
-    mrp: 1199,
-    reportTime: '12 hours',
-    duration: '20 min',
-    homeCollection: true,
-    tests: ['lab-glucose', 'lab-thyroid'],
-  },
-  {
-    id: 'pkg-heart',
-    name: 'Heart Health Checkup',
-    shortName: 'Heart',
-    price: 1499,
-    mrp: 2199,
-    reportTime: '24 hours',
-    duration: '30 min',
-    homeCollection: true,
-    tests: ['lab-lipid', 'lab-thyroid', 'lab-vitamin-d'],
-  },
-  {
-    id: 'pkg-wellness',
-    name: 'Women’s Wellness Checkup',
-    shortName: 'Wellness',
-    price: 1299,
-    mrp: 1899,
-    reportTime: '24 hours',
-    duration: '30 min',
-    homeCollection: true,
-    tests: ['lab-cbc', 'lab-lipid', 'lab-vitamin-d'],
-  },
-];
-
-const demoReport = {
-  reportId: 'rpt-demo-cbc',
-  patientName: 'Demo Patient',
-  labName: 'DawaDash Demo Diagnostics',
-  collectedAt: new Date(Date.now() - 86400000).toISOString(),
-  tests: [
-    { name: 'Hemoglobin', result: '13.2', unit: 'g/dL', range: '12.0 - 15.5', flag: 'Normal' },
-    { name: 'WBC', result: '7400', unit: '/µL', range: '4,000 - 11,000', flag: 'Normal' },
-    { name: 'RBC', result: '4.8', unit: 'million/µL', range: '4.5 - 5.5', flag: 'Normal' },
-    { name: 'Platelets', result: '2.4', unit: 'lakhs/µL', range: '1.5 - 4.5', flag: 'Normal' },
-  ],
-  summary: 'All measured parameters are within the reference range for this demo report.',
-  disclaimer: 'Demo report with synthetic results. Not for medical decisions.',
-};
+export { LAB_TESTS, CHECKUP_PACKAGES } from './labCatalog';
 
 const demoOrder = {
   id: 'order-demo-1',
@@ -529,18 +401,20 @@ const demoOrder = {
 
 const demoBooking = {
   id: 'lab-demo-1',
-  testId: 'lab-cbc',
-  packageId: null,
-  testName: 'Complete Blood Count (CBC)',
-  packageName: null,
-  collectionMode: 'home',
-  amountPaise: 29900,
-  status: 'report_ready',
-  reportReady: true,
-  createdAt: new Date(Date.now() - 2 * 86400000).toISOString(),
-  sampleCollectedAt: new Date(Date.now() - 2 * 86400000 + 3600000).toISOString(),
-  customer: { fullName: 'Demo Patient', phone: '9000000000' },
-  report: demoReport,
+  bookingNumber: 'LAB-DEMO-1',
+  status: 'PAID',
+  patient: { name: 'Demo Patient', age: 40, gender: 'FEMALE' },
+  phone: '+919000000000',
+  addressLine: '12 Example Street',
+  pincode: '226010',
+  slotStart: new Date(Math.floor(Date.now() / 86400000) * 86400000 - 2 * 86400000 + 1.5 * 3600000).toISOString(),
+  items: [{ id: 'tc-f80', name: 'Complete Blood Count (CBC)', pricePaise: 33000, fasting: false }],
+  totalPaise: 33000,
+  technician: { name: 'Demo Technician', phone: '+919000000001' },
+  paymentMethod: 'UPI',
+  closeReason: null,
+  reportUploadedAt: new Date(Date.now() - 86400000).toISOString(),
+  createdAt: new Date(Date.now() - 3 * 86400000).toISOString(),
 };
 
 const demoQuestion = {

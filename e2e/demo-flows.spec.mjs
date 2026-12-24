@@ -16,25 +16,24 @@ test('DawaDash demo flows: devices, lab booking/report, subscription, pharmacist
   await page.getByRole('tab', { name: 'All', exact: true }).click();
 
   await page.goto('/labs?demo=1', { waitUntil: 'networkidle' });
-  await expect(page.getByText('Complete Blood Count (CBC)')).toBeVisible({ timeout: 15000 });
-  await page.getByText('Book home collection').first().click();
-
-  await page.getByPlaceholder('Patient full name').fill('Demo Patient');
-  await page.getByPlaceholder('10-digit calling phone number').fill('9000000000');
-  await page.getByPlaceholder('Street address, area and city').fill('12 Example Street, Indiranagar');
-  await page.getByPlaceholder('6-digit pincode').fill('560038');
+  await expect(page.getByText('Popular packages')).toBeVisible({ timeout: 15000 });
+  await page.getByLabel('See what Healthy 2026 Package includes').click();
+  await expect(page.getByText('Thyroid Profile (T3, T4, TSH) (3)')).toBeVisible();
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.getByLabel('Search lab tests and packages').fill('cbc');
+  await page.getByRole('button', { name: 'Add Complete Blood Count (CBC)' }).click();
+  await page.getByRole('button', { name: 'Book selected tests' }).click();
+  await page.getByLabel('Patient full name').fill('Demo Patient');
+  await page.getByLabel('Age in years').fill('40');
+  await page.getByRole('radio', { name: 'Other' }).click();
+  await page.getByLabel('Mobile number').fill('9000000000');
+  await page.getByLabel('Full address').fill('12 Example Street, Gomti Nagar');
+  await page.getByLabel('PIN code').fill('226010');
+  await page.getByRole('radio', { name: 'Tomorrow' }).click();
+  await page.getByRole('radio', { name: '8 AM–9 AM' }).click();
   await page.getByRole('button', { name: 'Confirm booking' }).click();
-
-  await expect(page.getByText('Results', { exact: true })).toBeVisible();
-  await expect(page.getByText('Complete Blood Count (CBC)', { exact: true }).first()).toBeVisible();
-  await page.evaluate(() => {
-    const btns = Array.from(document.querySelectorAll('button, [role="button"]'));
-    const target = btns.find((b) => (b.textContent || '').includes('Close'));
-    if (target) { target.click(); }
-  });
-  await page.getByText('My reports').first().click({ force: true });
-  await page.waitForTimeout(500);
-  await expect(page.getByText('Complete Blood Count (CBC)', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('LAB-DEMO-2', { exact: true })).toBeVisible();
+  await expect(page.getByText('Report ready').first()).toBeVisible();
 
   await page.goto('/profile?demo=1', { waitUntil: 'networkidle' });
   await expect(page.getByText('Demo Patient')).toBeVisible();

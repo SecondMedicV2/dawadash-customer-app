@@ -3,6 +3,7 @@ import { Linking, Platform } from 'react-native';
 import { customerServices } from './services';
 import { registerCustomerPushToken } from './services/notifications';
 import { onPush, pushToken, startPush } from './push';
+import { isOpenBooking } from './labBooking.mjs';
 import {
   clearStoredSession,
   customerApi,
@@ -99,6 +100,7 @@ export function AppProvider({ children, services = customerServices, api = custo
     };
   }, []);
   const [labBookings, setLabBookings] = useState([]);
+  const [labBookingsError, setLabBookingsError] = useState(null);
   const [subscriptions, setSubscriptions] = useState([]);
 
   // Live areas & dynamic location state (sources: 1. saved address -> 2. GPS -> 3. search place -> 4. /v2/areas)
@@ -558,6 +560,8 @@ export function AppProvider({ children, services = customerServices, api = custo
     setAddresses([]);
     setSelectedAddressIdState(null);
     setOrders([]);
+    setLabBookings([]);
+    setLabBookingsError(null);
     setPrescription(null);
     setAddressPins({});
     storePins({});
@@ -778,19 +782,34 @@ export function AppProvider({ children, services = customerServices, api = custo
   }, [api]);
 
   const loadLabBookings = useCallback(async () => {
-    if (!api?.listLabBookings) return [];
-    const res = await api.listLabBookings().catch(() => ({ bookings: [] }));
-    const list = res.bookings || [];
-    setLabBookings(list);
-    return list;
+    try {
+      const res = await api.listLabBookings();
+      setLabBookings(res.bookings || []);
+      setLabBookingsError(null);
+    } catch (err) {
+      setLabBookingsError(err?.message || 'Your lab bookings did not load.'); // the last list stays on screen
+    }
   }, [api]);
 
-  const placeLabBooking = useCallback(async (payload) => {
-    if (!api?.createLabBooking) throw new Error('Lab booking is not available.');
-    const res = await api.createLabBooking(payload);
-    const booking = res?.booking ?? res;
-    setLabBookings((prev) => [booking, ...prev]);
+  const saveLabBooking = useCallback((booking) => {
+    setLabBookings((prev) => (prev.some((b) => b.id === booking.id) ? prev.map((b) => (b.id === booking.id ? booking : b)) : [booking, ...prev]));
     return booking;
+  }, []);
+
+  const placeLabBooking = useCallback(async (payload) => saveLabBooking((await api.createLabBooking(payload)).booking), [api, saveLabBooking]);
+
+  const changeLabBooking = useCallback(async (id, action, payload) => {
+    try {
+      return saveLabBooking((await api.changeLabBooking(id, action, payload)).booking);
+    } catch (err) {
+      void loadLabBookings(); // it may have moved on meanwhile, e.g. the technician left
+      throw err;
+    }
+  }, [api, saveLabBooking, loadLabBookings]);
+
+  const openLabReport = useCallback(async (id) => {
+    const { url } = await api.getLabReport(id);
+    await Linking.openURL(url);
   }, [api]);
 
   const loadSubscriptions = useCallback(async () => {
@@ -856,6 +875,24 @@ export function AppProvider({ children, services = customerServices, api = custo
       stopPush();
     };
   }, [userId, api, refreshCustomerData]);
+
+  // Lab bookings: loaded at sign-in and on each notification, then every minute while one is still open.
+  const labBookingOpen = labBookings.some(isOpenBooking);
+  useEffect(() => {
+    if (!userId) return undefined;
+    void loadLabBookings();
+    return onPush(() => { void loadLabBookings(); });
+  }, [userId, loadLabBookings]);
+  useEffect(() => {
+    if (!userId || !labBookingOpen) return undefined;
+    const refresh = () => { if (globalThis.document?.visibilityState !== 'hidden') void loadLabBookings(); };
+    const timer = setInterval(refresh, 60_000);
+    globalThis.document?.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(timer);
+      globalThis.document?.removeEventListener('visibilitychange', refresh);
+    };
+  }, [userId, labBookingOpen, loadLabBookings]);
 
   const loadPharmacistQuestions = useCallback(async () => {
     if (!api?.listPharmacistQuestions) return [];
@@ -935,7 +972,10 @@ export function AppProvider({ children, services = customerServices, api = custo
     cancelSubscription,
     respondToSubstitution,
     labBookings,
+    labBookingsError,
     loadLabBookings,
+    changeLabBooking,
+    openLabReport,
     demoMode,
     areas,
     areasLoading,
