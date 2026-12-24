@@ -18,6 +18,19 @@ DOMAIN=$1; STAGE=$2; CHECK=${3:-/index.html}
 : "${EC2_KNOWN_HOSTS:?GitHub variable EC2_KNOWN_HOSTS is not set}"
 test -f "$STAGE/index.html" || { echo "No index.html in $STAGE"; exit 1; }
 
+# Every app page checks for a newer release when it opens (see newest-version.js). Last in <body>, so it sees the page's scripts.
+python3 - "$STAGE" "$(dirname "$0")/newest-version.js" <<'PY'
+import pathlib, sys
+script = '<script>' + pathlib.Path(sys.argv[2]).read_text('utf-8').strip() + '</script></body>'
+pages = [p for p in pathlib.Path(sys.argv[1]).rglob('*.html') if '_expo/static/js/web/' in p.read_text('utf-8')]
+assert pages, 'no app page found'
+for p in pages:
+    html = p.read_text('utf-8')
+    assert html.count('</body>') == 1, p
+    p.write_text(html.replace('</body>', script), 'utf-8')
+print(f'Newest-version check added to {len(pages)} page(s)')
+PY
+
 umask 077
 mkdir -p ~/.ssh
 printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/ec2_deploy
