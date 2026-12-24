@@ -3,6 +3,7 @@ import { Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-n
 import { Badge, Btn, Card, confirmAction, Icon, notify, Text, TextInput } from '../ui';
 import { useApp } from '../store';
 import { inrPaise } from '../apiClient';
+import { isAtAddress } from '../locationService.mjs';
 import { bookingBadge, bookingProblem, bookingSteps, canChangeBooking, isNearLucknow, slotText, visitDays } from '../labBooking.mjs';
 import { C } from '../theme';
 
@@ -83,11 +84,30 @@ export function LabBookingSheet({ items, onClose, onBooked }) {
   }));
   const [problem, setProblem] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [locating, setLocating] = useState(false);
+  const [locating, setLocating] = useState(!form.location);
   const [locationNote, setLocationNote] = useState(null);
   const requestId = useRef(newRequestId()); // one per opened form, so a retry never books twice
   const set = (patch) => { setForm((prev) => ({ ...prev, ...patch })); setProblem(null); };
   const priced = items.map((item) => ({ id: item.id, name: item.name, pricePaise: item.price * 100 }));
+
+  // The current location is read when the form opens. It is used only if it fits: at the chosen address, or with no address yet.
+  useEffect(() => {
+    if (form.location) return undefined;
+    let open = true;
+    locateHere()
+      .then(({ lat, lng, place }) => {
+        if (!open || !isNearLucknow({ lat, lng })) return;
+        setForm((prev) => {
+          const fits = prev.addressId ? isAtAddress(addresses.find((x) => x.id === prev.addressId), { lat, lng }) : !prev.addressLine;
+          if (prev.location || !fits) return prev;
+          return { ...prev, location: { lat, lng }, placeLabel: place.label, pincode: prev.pincode || place.pincode || '' };
+        });
+      })
+      .catch(() => undefined) // no permission or no signal: the button and the address are still there
+      .finally(() => { if (open) setLocating(false); });
+    return () => { open = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the form opens
+  }, []);
 
   const addGps = async () => {
     setLocating(true);

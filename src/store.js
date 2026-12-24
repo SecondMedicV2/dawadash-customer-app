@@ -15,6 +15,7 @@ import { DEMO_USER } from './localData';
 import { mergeIntoCart } from './prescriptionReading.mjs';
 import {
   formatAreaLabel,
+  isAtAddress,
   reverseGeocodePlace,
   searchPlaces,
 } from './locationService.mjs';
@@ -590,6 +591,14 @@ export function AppProvider({ children, services = customerServices, api = custo
     return pin;
   }, [setAddressPin]);
 
+  /** Checks where the phone is now. At the address: saves and returns the spot. Somewhere else, or not found: null. */
+  const pinIfAtAddress = useCallback(async (addressId) => {
+    const at = await detectDeviceGps({ fresh: true }).catch(() => null);
+    if (!at || !isAtAddress(addresses.find((x) => x.id === addressId), at)) return null;
+    setAddressPin(addressId, at);
+    return at;
+  }, [addresses, setAddressPin]);
+
   // Addresses CRUD (sends map point: pin -> GPS -> area's point)
   const saveAddress = useCallback(async ({ pin, ...payload }, existingId = null) => {
     const areaLat = pickedPlace?.lat ?? selectedArea?.lat ?? areas[0]?.lat ?? null;
@@ -1042,6 +1051,7 @@ export function AppProvider({ children, services = customerServices, api = custo
     acceptPrescriptionReading,
     addressPins,
     pinAddressHere,
+    pinIfAtAddress,
     setAddressPin,
     placeLabBooking,
     locateHere,

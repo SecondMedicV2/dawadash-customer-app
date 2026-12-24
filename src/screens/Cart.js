@@ -211,9 +211,10 @@ export function CartScreen({ navigation }) {
     }
   };
 
-  // withPin: the spot to send, null when the customer chose to order without one, undefined when not asked yet.
-  const placeOrder = async (withPin = pin || undefined) => {
-    if (busy) return;
+  // chosenPin: the spot to send, null when the customer chose to order without one, undefined when not known yet.
+  const placeOrder = async (chosenPin = pin || undefined) => {
+    if (busy || pinning) return;
+    let withPin = chosenPin;
     if (!fulfillmentMode) {
       notify('Choose delivery or pickup', 'Select how you would like to receive your order.');
       return;
@@ -241,8 +242,13 @@ export function CartScreen({ navigation }) {
       return;
     }
     if (fulfillmentMode === 'store_delivery' && withPin === undefined) {
-      setAskPin(true);
-      return;
+      setPinning(true);
+      withPin = await a.pinIfAtAddress(a.selectedAddressId);
+      setPinning(false);
+      if (!withPin) { // not at the address, or no location: the customer decides
+        setAskPin(true);
+        return;
+      }
     }
     setAskPin(false);
     setBusy(true);
@@ -557,9 +563,9 @@ export function CartScreen({ navigation }) {
             <Btn title="No, order without my location" variant="soft" disabled={pinning || busy} onPress={() => placeOrder(null)} style={{ minHeight: 48 }} />
           </View>
         ) : <Btn
-          title={busy ? 'Placing order…' : a.user ? (quoteChangeBanner ? t('confirmUpdatedTotal') : t('placeOrder')) : 'Log in to place order'}
+          title={pinning ? 'Getting your location…' : busy ? 'Placing order…' : a.user ? (quoteChangeBanner ? t('confirmUpdatedTotal') : t('placeOrder')) : 'Log in to place order'}
           icon="arrow-right"
-          disabled={busy || Boolean(quoteError)}
+          disabled={busy || pinning || Boolean(quoteError)}
           onPress={() => placeOrder()}
           style={{ minHeight: 48 }}
         />}

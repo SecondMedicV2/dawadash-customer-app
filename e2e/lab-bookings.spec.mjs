@@ -182,7 +182,7 @@ test('the payment pop-up also shows when the app opens with an expired saved sig
 });
 
 test.describe('GPS location', () => {
-  const start = async (page, at) => {
+  const start = async (page, at, tap = true) => {
     await page.context().grantPermissions(['geolocation']);
     await page.context().setGeolocation({ latitude: at[0], longitude: at[1] });
     await page.route(/photon/, (r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify({
@@ -192,7 +192,7 @@ test.describe('GPS location', () => {
     await search(page, 'cbc');
     await button(page, 'Add Complete Blood Count (CBC)').click();
     await button(page, 'Book selected tests').click();
-    await button(page, 'Use my GPS location').click();
+    if (tap) await button(page, 'Use my GPS location').click();
     return state;
   };
 
@@ -210,6 +210,18 @@ test.describe('GPS location', () => {
     await button(page, 'Confirm booking').click();
     await expect(page.getByText(/LAB-00001 is booked/)).toBeVisible();
     expect(state.posts[0][1]).toMatchObject({ location: { lat: 26.8505, lng: 80.9462 }, pincode: '226001', addressLine: 'Flat 4, 9 MG Marg' });
+  });
+
+  test('at the saved address it is added by itself, and the address stays', async ({ page }) => {
+    await start(page, [26.8512, 81.0021], false);
+    await expect(page.getByText(/GPS location added: Hazratganj/)).toBeVisible();
+    await expect(page.getByLabel('Full address')).toHaveValue('12 Vikas Khand, Gomti Nagar, Lucknow');
+  });
+
+  test('away from the saved address it is offered, not added', async ({ page }) => {
+    await start(page, [26.8505, 80.9462], false);
+    await expect(button(page, 'Use my GPS location')).toBeEnabled();
+    await expect(page.getByText(/GPS location added/)).toHaveCount(0);
   });
 
   test('outside Lucknow it is not used, and the address stays', async ({ page }) => {

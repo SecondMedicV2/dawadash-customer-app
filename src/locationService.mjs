@@ -44,6 +44,12 @@ export function formatAreaLabel(area) {
   return name || city;
 }
 
+/** The phone is within 2 km of a saved address, so its spot can stand for that address. Saved points can be a little off. */
+export function isAtAddress(address, at) {
+  return address?.latitude != null && address?.longitude != null
+    && haversineKm(Number(address.latitude), Number(address.longitude), at.lat, at.lng) <= 2;
+}
+
 export function findNearestLiveArea(coords, areas = []) {
   if (!coords || !Number.isFinite(Number(coords.lat)) || !Number.isFinite(Number(coords.lng))) {
     return null;
