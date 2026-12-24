@@ -17,7 +17,6 @@ export const getSubstitutes = (medicine, medicines = MEDICINES) => {
     .filter((candidate) => candidate.id !== medicine.id && compositionKey(candidate) === key)
     .sort((a, b) => a.price - b.price);
 };
-export const FILTERS = ['All Items', 'Prescription Drugs (Rx)', 'Chronic Care', 'OTC', 'Devices'];
 export const REFILL_PRESCRIPTIONS = [
   { id: 'rx-demo-1', repeat: true, medicineIds: ['m2'] },
   { id: 'rx-demo-2', repeat: false, medicineIds: ['m1'] },

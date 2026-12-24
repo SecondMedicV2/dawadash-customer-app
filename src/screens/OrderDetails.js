@@ -9,7 +9,7 @@ import { AskPharmacistModal } from '../components/AskPharmacistModal';
 import { SkeletonCard } from '../components/NetworkAndSkeleton';
 import { ProductThumb } from '../components/ProductThumb';
 import { callUrl, whatsappChatUrl } from '../prescriptionReading.mjs';
-import { canCancelOrder, headlineOf, milestoneTimes, showsOtp, stageOf, statusTone } from '../orderDetails.mjs';
+import { cancelNote, canCancelOrder, headlineOf, milestoneTimes, showsOtp, stageOf, statusTone } from '../orderDetails.mjs';
 import { formatBatchExpiry, formatCountdown, normalizeOrderStatus } from '../utils/trustHelpers.mjs';
 
 const when = (iso) => (iso ? new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
@@ -392,11 +392,11 @@ function AddressPicker({ order, addresses, changeOrder, onDone, onClose }) {
   );
 }
 
-function CancelConfirm({ busy, onCancel, onClose }) {
+function CancelConfirm({ order, busy, onCancel, onClose }) {
   return (
     <View style={s.editor}>
       <Text style={{ fontSize: 14, fontWeight: '700' }}>Cancel this order?</Text>
-      <T style={{ fontSize: 12, marginTop: 2 }}>This cannot be undone. You can place a new order any time.</T>
+      <T style={{ fontSize: 12, marginTop: 2 }}>{cancelNote(order)}</T>
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
         <Btn small variant="soft" title="Keep order" disabled={busy} onPress={onClose} style={{ flex: 1 }} />
         <Btn small variant="danger" title={busy ? 'Cancelling…' : 'Yes, cancel it'} disabled={busy} onPress={onCancel} style={{ flex: 1 }} />
@@ -425,7 +425,9 @@ function ChangeOrderCard({ order, addresses, changeOrder, onChanged, onCancel, b
       <T style={{ fontSize: 13, marginBottom: 10 }}>
         {can.items
           ? 'You can change items until the pharmacy packs them, and the address until the rider picks up.'
-          : order.paymentMode === 'online_prepaid' && canCancel
+          : !can.address
+            ? 'It is packed or on its way. You can still cancel it, or call the pharmacy if something is wrong.'
+          : order.paymentMode === 'online_prepaid' && ['store_assigned', 'store_accepted', 'preparing'].includes(String(order.status).toLowerCase())
             ? 'This order is paid online. To change its items, please call the pharmacy.'
             : 'The items are packed and billed. You can still change the address until the rider picks up.'}
       </T>
@@ -436,7 +438,7 @@ function ChangeOrderCard({ order, addresses, changeOrder, onChanged, onCancel, b
       </View>
       {open === 'items' && can.items ? <ItemEditor order={order} changeOrder={changeOrder} onDone={done} onClose={close} /> : null}
       {open === 'address' && can.address ? <AddressPicker order={order} addresses={addresses} changeOrder={changeOrder} onDone={done} onClose={close} /> : null}
-      {open === 'cancel' && canCancel ? <CancelConfirm busy={busy} onCancel={onCancel} onClose={close} /> : null}
+      {open === 'cancel' && canCancel ? <CancelConfirm order={order} busy={busy} onCancel={onCancel} onClose={close} /> : null}
     </Card>
   );
 }

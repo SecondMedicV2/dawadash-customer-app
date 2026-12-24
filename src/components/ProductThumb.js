@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { C } from '../theme';
 import { Icon } from '../ui';
+import { productKind } from '../productKind.mjs';
 
 const PRODUCT_IMAGES = {
   dolo650: require('../../assets/products/dolo-650.jpg'),
@@ -64,6 +65,7 @@ export function ProductThumb({ item, size = 64, iconSize = 28, iconColor = C.pri
   const localAsset = resolveLocalProductImage(item);
   const source = remoteUri ? { uri: remoteUri } : localAsset;
   const hasImage = Boolean(source);
+  const kind = productKind(item);
 
   const handlePress = () => {
     if (onPress) onPress(item);
@@ -97,7 +99,10 @@ export function ProductThumb({ item, size = 64, iconSize = 28, iconColor = C.pri
               }}
             />
           ) : (
-            <Icon name={item?.icon || 'pill'} size={iconSize} color={iconColor} />
+            <>
+              <Icon name={kind.icon} size={iconSize} color={iconColor} />
+              {size >= 60 && kind.label ? <Text style={s.kind} numberOfLines={1}>{kind.label}</Text> : null}
+            </>
           )}
         </View>
       </Pressable>
@@ -148,6 +153,12 @@ const s = StyleSheet.create({
   img: {
     width: '100%',
     height: '100%',
+  },
+  kind: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: C.text2,
+    marginTop: 1,
   },
   modalBackdrop: {
     flex: 1,

@@ -96,10 +96,10 @@ test('changes a quantity and removes an item only after showing the new total', 
   await expect(page.getByText('Items (1)')).toBeAttached();
 });
 
-test('packed: only the address can change', async ({ page }) => {
+test('packed: the address can change and the order can be cancelled, the items cannot', async ({ page }) => {
   const state = await open(page, 'rider_assigned');
   await expect(button(page, 'Change items')).toHaveCount(0);
-  await expect(button(page, 'Cancel order')).toHaveCount(0);
+  await expect(button(page, 'Cancel order')).toBeVisible();
   await expect(button(page, 'Call rider')).toBeVisible();
   await button(page, 'Change address').click();
   await page.getByRole('radio', { name: /Work/ }).click();
@@ -108,10 +108,11 @@ test('packed: only the address can change', async ({ page }) => {
   expect(state.patches).toEqual([{ addressId: 'a2' }]);
 });
 
-test('out for delivery: nothing can change, the pharmacy and rider can still be called', async ({ page }) => {
+test('out for delivery: only cancelling is left, and the rider takes the medicines back', async ({ page }) => {
   await open(page, 'out_for_delivery');
-  await expect(page.getByText('This order can no longer be changed')).toBeVisible();
-  for (const name of ['Change items', 'Change address', 'Cancel order']) await expect(button(page, name)).toHaveCount(0);
+  await button(page, 'Cancel order').click();
+  await expect(page.getByText(/The rider will take the medicines back to the pharmacy/)).toBeVisible();
+  for (const name of ['Change items', 'Change address']) await expect(button(page, name)).toHaveCount(0);
   await expect(button(page, 'Call pharmacy')).toBeVisible();
   await expect(button(page, 'Call rider')).toBeVisible();
 });

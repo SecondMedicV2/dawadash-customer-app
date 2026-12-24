@@ -9,10 +9,11 @@ test('DawaDash demo flows: devices, lab booking/report, subscription, pharmacist
 
   await expect(page.getByText('DEMO').first()).toBeVisible({ timeout: 15000 });
 
-  await page.getByText('Devices').first().click();
+  await page.getByRole('tab', { name: 'First aid & devices' }).click();
+  await page.getByRole('radio', { name: 'List' }).click();
   await expect(page.getByText('Upper Arm Blood Pressure Monitor')).toBeVisible();
   await expect(page.getByText('Batch DEV-BP-01 · Expires 2029-12-31')).toBeVisible();
-  await page.getByText('All Items').first().click();
+  await page.getByRole('tab', { name: 'All', exact: true }).click();
 
   await page.goto('/labs?demo=1', { waitUntil: 'networkidle' });
   await expect(page.getByText('Complete Blood Count (CBC)')).toBeVisible({ timeout: 15000 });

@@ -5,7 +5,7 @@ import { Badge, Btn, Card, Footer, FulfillmentChoice, Icon, notify, SectionTitle
 import { useApp } from '../store';
 import { useTranslation } from '../i18n';
 import { useRequireLogin } from '../useRequireLogin';
-import { inrPaise } from '../apiClient';
+import { inrPaise, needsPrescriptionUpload } from '../apiClient';
 import { Header } from './Catalog';
 import { AskPharmacistModal } from '../components/AskPharmacistModal';
 import { ProductThumb } from '../components/ProductThumb';
@@ -108,7 +108,12 @@ export function CartScreen({ navigation }) {
   const [savingAddr, setSavingAddr] = useState(false);
   const requireLogin = useRequireLogin();
 
-  const hasRx = a.lines.some((l) => l.prescriptionRequired);
+  const hasRx = a.lines.some(needsPrescriptionUpload);
+  const [askPin, setAskPin] = useState(false);
+  const [pinning, setPinning] = useState(false);
+  const [pinError, setPinError] = useState('');
+  const pin = a.addressPins[a.selectedAddressId] || null;
+  useEffect(() => { setAskPin(false); setPinError(''); }, [a.selectedAddressId, fulfillmentMode]);
   const itemsSignature = useMemo(
     () => JSON.stringify(a.lines.map((l) => `${l.id}:${l.qty}`)),
     [a.lines],
@@ -179,6 +184,7 @@ export function CartScreen({ navigation }) {
         latitude: pinnedCoords?.lat ?? a.coords?.lat ?? areaLat,
         longitude: pinnedCoords?.lng ?? a.coords?.lng ?? areaLng,
         isDefault: a.addresses.length === 0,
+        pin: pinnedCoords,
       });
       setNewLine('');
       setNewPincode('');
@@ -192,7 +198,21 @@ export function CartScreen({ navigation }) {
     }
   };
 
-  const placeOrder = async () => {
+  const pinHere = async () => {
+    setPinning(true);
+    setPinError('');
+    try {
+      return await a.pinAddressHere(a.selectedAddressId);
+    } catch {
+      setPinError('We could not get your location. Turn on location for this app and try again, or order without it.');
+      return null;
+    } finally {
+      setPinning(false);
+    }
+  };
+
+  // withPin: the spot to send, null when the customer chose to order without one, undefined when not asked yet.
+  const placeOrder = async (withPin = pin || undefined) => {
     if (busy) return;
     if (!fulfillmentMode) {
       notify('Choose delivery or pickup', 'Select how you would like to receive your order.');
@@ -220,6 +240,11 @@ export function CartScreen({ navigation }) {
       notify('Cart is empty', 'Add at least one medicine before placing an order.');
       return;
     }
+    if (fulfillmentMode === 'store_delivery' && withPin === undefined) {
+      setAskPin(true);
+      return;
+    }
+    setAskPin(false);
     setBusy(true);
     try {
       const expectedPrices = Object.fromEntries(
@@ -232,6 +257,7 @@ export function CartScreen({ navigation }) {
         items: orderItems,
         prescriptionId: a.prescription?.id || null,
         idempotencyKey,
+        pin: fulfillmentMode === 'store_delivery' ? withPin : null,
         expectedTotalPaise: quote?.totalPaise,
         expectedPrices,
       });
@@ -268,6 +294,8 @@ export function CartScreen({ navigation }) {
           items: a.lines.map(({ id, qty }) => ({ medicineId: id, quantity: qty })),
         }).then((res) => setQuote(res)).catch(() => undefined);
       } else {
+        // The pinned spot may be too far from the pharmacy (pinned somewhere else): ask for it again next time.
+        if (error?.code === 'OUT_OF_SERVICE_AREA' && withPin) a.setAddressPin(a.selectedAddressId, null);
         notify('Order creation failed', error.message || 'Please try again.');
       }
     } finally {
@@ -370,7 +398,7 @@ export function CartScreen({ navigation }) {
                   <Text style={{ fontSize: 12, color: C.muted, fontWeight: '700', letterSpacing: 0.3 }} numberOfLines={1}>{line.salt.toUpperCase()}</Text>
                   <Text style={{ fontWeight: '700', fontSize: 15 }}>{line.name}</Text>
                   <Text style={{ fontSize: 12, color: C.text2 }}>{line.pack} · GST {line.gstRatePercent}%</Text>
-                  {line.prescriptionRequired && !a.prescription ? (
+                  {needsPrescriptionUpload(line) && !a.prescription ? (
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}>
                       <Badge text={t('rxMissingFix')} tone="err" />
                       <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Scanner')}>
@@ -445,6 +473,16 @@ export function CartScreen({ navigation }) {
                     </Pressable>
                   );
                 })}
+                {a.selectedAddressId ? (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 }}>
+                    <Icon name={pin ? 'map-marker-check' : 'map-marker-question-outline'} size={18} color={pin ? C.primaryDark : C.warnText} />
+                    <Text style={{ flex: 1, fontSize: 12, color: pin ? C.primaryDark : C.warnText, fontWeight: '600' }}>
+                      {pin ? 'Exact location saved for the rider' : 'The rider does not have your exact location yet'}
+                    </Text>
+                    <Btn small variant="soft" title={pinning ? 'Locating…' : pin ? 'Update' : 'I am here now'} disabled={pinning} onPress={pinHere} />
+                  </View>
+                ) : null}
+                {pinError && !askPin ? <Text style={{ fontSize: 12, color: C.errText }}>{pinError}</Text> : null}
                 {!a.addresses.length && !showAddAddress && (
                   <Text style={{ fontSize: 12, color: C.warnText }}>No saved address yet. Tap "+ Add new" above.</Text>
                 )}
@@ -509,13 +547,22 @@ export function CartScreen({ navigation }) {
           </View>
           <Badge text={`${paymentMode === 'online_prepaid' ? 'Prepaid' : 'COD'} · ${fulfillmentMode === 'store_delivery' ? 'Delivery' : 'Counter pickup'}`} tone="mint" />
         </View>
-        <Btn
+        {askPin ? (
+          <View style={{ gap: 8, marginBottom: 8 }}>
+            <Text style={{ fontSize: 15, fontWeight: '700' }}>Are you at the delivery address now?</Text>
+            <Text style={{ fontSize: 12, color: C.text2 }}>We share your exact location with the rider, so they can find your door.</Text>
+            {pinError ? <Text style={{ fontSize: 12, color: C.errText }}>{pinError}</Text> : null}
+            <Btn title={pinning ? 'Getting your location…' : 'Yes, use my location and order'} icon="crosshairs-gps" disabled={pinning || busy}
+              onPress={async () => { const here = await pinHere(); if (here) void placeOrder(here); }} style={{ minHeight: 48 }} />
+            <Btn title="No, order without my location" variant="soft" disabled={pinning || busy} onPress={() => placeOrder(null)} style={{ minHeight: 48 }} />
+          </View>
+        ) : <Btn
           title={busy ? 'Placing order…' : a.user ? (quoteChangeBanner ? t('confirmUpdatedTotal') : t('placeOrder')) : 'Log in to place order'}
           icon="arrow-right"
           disabled={busy || Boolean(quoteError)}
-          onPress={placeOrder}
+          onPress={() => placeOrder()}
           style={{ minHeight: 48 }}
-        />
+        />}
       </Footer>
       <AskPharmacistModal
         visible={pharmOpen}

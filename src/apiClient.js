@@ -157,6 +157,15 @@ export function mapOfferToMedicine(offer) {
   };
 }
 
+/**
+ * Must the customer upload a prescription before ordering? The same rule as the server: schedule H1, or a schedule not set in SM-ERP yet.
+ * For the other prescription medicines (schedule H, for example Pan-D) the upload is optional; the pharmacist decides before packing.
+ */
+export function needsPrescriptionUpload(item) {
+  if (!item?.prescriptionRequired) return false;
+  return ['H1', 'UNKNOWN'].includes(String(item.schedule || 'UNKNOWN').trim().toUpperCase());
+}
+
 const apiPrefix = (
   typeof process !== 'undefined' && String(process.env?.EXPO_PUBLIC_API_VERSION || '').trim().toLowerCase() === 'v1'
 ) ? '/v1' : '/v2';

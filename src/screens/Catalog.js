@@ -1,19 +1,20 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BRAND, C, shadow2 } from '../theme';
 import { Badge, Card, confirmAction, Icon, Stepper, T, Text, TextInput } from '../ui';
 import { useApp } from '../store';
 import { useTranslation } from '../i18n';
-import { FILTERS } from '../data';
-import { inrPaise } from '../apiClient';
+import { inrPaise, needsPrescriptionUpload } from '../apiClient';
 import { formatAreaLabel } from '../locationService.mjs';
 import { ANDROID_APP_DOWNLOAD_PATH, isWebOutsideAndroidApp } from '../appShell';
 import { AskPharmacistModal } from '../components/AskPharmacistModal';
 import { DemoBanner } from '../components/DemoBanner';
 import { OfflineBanner, SkeletonCard } from '../components/NetworkAndSkeleton';
+import { PrescriptionReadingBanner } from '../components/PrescriptionReadingBanner';
 import { ProductThumb } from '../components/ProductThumb';
+import { PRODUCT_TABS, productTab } from '../productKind.mjs';
 import { CareHomeIntro } from '../components/CareHomeIntro';
 import { daysUntil, formatBatchExpiry, fuzzyMatchMedicine } from '../utils/trustHelpers.mjs';
 import { notify } from '../ui';
@@ -35,6 +36,15 @@ function saveRecentSearches(items) {
     }
   } catch {}
 }
+
+// Tiles or list: the customer's choice, remembered on this device.
+const VIEW_KEY = 'dd_product_view_v1';
+const loadView = () => {
+  try { return globalThis.localStorage?.getItem(VIEW_KEY) === 'list' ? 'list' : 'tiles'; } catch { return 'tiles'; }
+};
+const saveView = (view) => {
+  try { globalThis.localStorage?.setItem(VIEW_KEY, view); } catch { /* private mode */ }
+};
 
 const initials = (name = '') => name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase() || 'ME';
 
@@ -80,11 +90,14 @@ export function Header() {
         )}
     </View>
     {demoMode ? <DemoBanner /> : null}
+    <PrescriptionReadingBanner />
     </>
   );
 }
 
-const typeBadge = (m) => (m.prescriptionRequired ? ['err', 'Rx Required', 'prescription'] : ['ok', 'OTC Safe', null]);
+// Schedule H (Pan-D and similar): can be ordered without an upload, so do not say "Rx Required".
+const typeBadge = (m) => (needsPrescriptionUpload(m) ? ['err', 'rxBadge', 'prescription', 'rxExplain']
+  : m.prescriptionRequired ? ['warn', 'pharmacistBadge', 'stethoscope', 'pharmacistExplain'] : ['ok', 'otcBadge', null, 'otcExplain']);
 
 function MedCard({ m, onAskPharmacist }) {
   const { cart, setQty, selectedRetailer, selectRetailer, count } = useApp();
@@ -93,7 +106,8 @@ function MedCard({ m, onAskPharmacist }) {
   const [showAlternatives, setShowAlternatives] = useState(false);
   const q = cart[m.id] || 0;
   const substitutes = (m.equivalents || []).filter((e) => !e.notOrderable);
-  const [tone, label, badgeIcon] = typeBadge(m);
+  const [tone, badgeKey, badgeIcon, explainKey] = typeBadge(m);
+  const label = t(badgeKey);
   const off = m.mrpPaise > 0 ? Math.max(0, Math.round((1 - m.finalUnitPricePaise / m.mrpPaise) * 100)) : 0;
   const batchLine = formatBatchExpiry(m.batchNumber, m.expiryDate);
   const expiryDays = daysUntil(m.expiryDate);
@@ -101,8 +115,8 @@ function MedCard({ m, onAskPharmacist }) {
 
   const explainRx = () => {
     notify(
-      m.prescriptionRequired ? t('rxBadge') : t('otcBadge'),
-      m.prescriptionRequired ? t('rxExplain') : t('otcExplain'),
+      label,
+      t(explainKey),
     );
   };
 
@@ -139,13 +153,13 @@ function MedCard({ m, onAskPharmacist }) {
                 {m.pack ? <Text style={{ fontSize: 12, color: C.muted, fontWeight: '600' }}>{m.brand ? `  •  ${m.pack}` : m.pack}</Text> : null}
               </Text>
               <Pressable accessibilityRole="button" accessibilityLabel={`${label}. Tap for explanation.`} onPress={explainRx}>
-                <Badge text={m.prescriptionRequired ? t('rxBadge') : t('otcBadge')} tone={tone} icon={badgeIcon} />
+                <Badge text={label} tone={tone} icon={badgeIcon} />
               </Pressable>
             </View>
           ) : (
             <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
               <Pressable accessibilityRole="button" accessibilityLabel={`${label}. Tap for explanation.`} onPress={explainRx}>
-                <Badge text={m.prescriptionRequired ? t('rxBadge') : t('otcBadge')} tone={tone} icon={badgeIcon} />
+                <Badge text={label} tone={tone} icon={badgeIcon} />
               </Pressable>
             </View>
           )}
@@ -256,7 +270,50 @@ function MedCard({ m, onAskPharmacist }) {
   );
 }
 
-const filterIcons = ['view-grid', 'prescription', 'heart-pulse', 'pill', 'medical-bag'];
+/** The short card: picture, name, price and Add. Salt, batch and equivalents are in the list view and on the product page. */
+function ProductTile({ m }) {
+  const { cart, setQty } = useApp();
+  const { t } = useTranslation();
+  const navigation = useNavigation();
+  const q = cart[m.id] || 0;
+  const [tone, badgeKey, badgeIcon] = typeBadge(m);
+  const off = m.mrpPaise > 0 ? Math.max(0, Math.round((1 - m.finalUnitPricePaise / m.mrpPaise) * 100)) : 0;
+  const expiryDays = daysUntil(m.expiryDate);
+  const expirySoon = expiryDays !== null && expiryDays >= 0 && expiryDays <= 30;
+  const unavailable = m.isOutOfStock || m.notOrderable;
+  const warning = expirySoon ? 'Expiring soon' : m.inStock && m.stockQuantity <= 10 ? t('lowStockLeft', { count: m.stockQuantity }) : '';
+  const open = () => navigation.navigate('ProductDetails', { item: m });
+
+  return (
+    <Card style={[c.tile, q > 0 && { borderColor: C.primary }]}>
+      <ProductThumb item={m} size={88} iconSize={40} style={c.tileThumb} onPress={open} />
+      <Pressable accessibilityRole="button" accessibilityLabel={`View ${m.name} details`} onPress={open} style={{ flex: 1, gap: 4 }}>
+        <Badge text={t(badgeKey)} tone={tone} icon={badgeIcon} />
+        <Text style={{ fontSize: 14, fontWeight: '700', lineHeight: 19, minHeight: 38 }} numberOfLines={2}>{m.name}</Text>
+        <Text style={{ fontSize: 12, color: C.text2 }} numberOfLines={1}>{m.pack || ' '}</Text>
+        <View accessibilityLabel={`Price ${inrPaise(m.finalUnitPricePaise)} ${t('priceInclGst')}`} style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5 }}>
+          <Text style={{ fontSize: 18, fontWeight: '800' }}>{inrPaise(m.finalUnitPricePaise)}</Text>
+          {m.mrpPaise > m.finalUnitPricePaise ? <Text style={{ textDecorationLine: 'line-through', color: C.muted, fontSize: 12 }}>{inrPaise(m.mrpPaise)}</Text> : null}
+          {off > 0 ? <Text style={{ fontSize: 12, fontWeight: '800', color: C.deep }}>{off}% OFF</Text> : null}
+        </View>
+        <Text style={{ fontSize: 12, fontWeight: '600', color: C.warnText }} numberOfLines={1}>{warning || ' '}</Text>
+      </Pressable>
+      {unavailable ? (
+        <View style={[c.tileAction, { backgroundColor: C.well }]}>
+          <Text style={{ color: C.muted, fontWeight: '700', fontSize: 12, textAlign: 'center' }}>{t(m.isOutOfStock ? 'outOfStock' : 'notOnlineYet')}</Text>
+        </View>
+      ) : q === 0 ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`Add ${m.name} to cart`} onPress={() => setQty(m.id, 1, m.retailerId)}
+          style={({ pressed }) => [c.tileAction, { backgroundColor: C.primaryDark }, pressed && { transform: [{ scale: 0.97 }] }]}>
+          <Icon name="plus" color={C.white} size={18} />
+          <Text style={{ color: C.white, fontWeight: '700', fontSize: 14 }}>{t('addToOrder')}</Text>
+        </Pressable>
+      ) : (
+        <View style={{ alignItems: 'center' }}><Stepper qty={q} onChange={(n) => setQty(m.id, Math.min(n, m.stockQuantity), m.retailerId)} /></View>
+      )}
+    </Card>
+  );
+}
 
 export function CatalogScreen({ navigation }) {
   const {
@@ -268,7 +325,11 @@ export function CatalogScreen({ navigation }) {
   } = useApp();
   const { t } = useTranslation();
   const [q, setQ] = useState('');
-  const [f, setF] = useState(0);
+  const [tab, setTab] = useState('all');
+  const [view, setView] = useState(loadView);
+  const { width } = useWindowDimensions();
+  const listRef = useRef(null);
+  const productsTop = useRef(0);
   const [recentSearches, setRecentSearches] = useState(() => loadRecentSearches());
   const [pharmItem, setPharmItem] = useState(null);
   const [pharmOpen, setPharmOpen] = useState(false);
@@ -353,18 +414,28 @@ export function CatalogScreen({ navigation }) {
     selectRetailer(store.id);
   };
 
-  const list = medicines.filter((m) => {
-    const tMatch = fuzzyMatchMedicine(m, q);
-    const isDevice = m.isDevice || String(m.category || '').toLowerCase() === 'device';
-    const ff = f === 0
-      || (f === 1 && m.prescriptionRequired)
-      || (f === 2 && String(m.category || '').toLowerCase().includes('chronic'))
-      || (f === 3 && !m.prescriptionRequired)
-      || (f === 4 && isDevice);
-    return tMatch && ff;
-  });
+  const found = useMemo(() => medicines.filter((m) => fuzzyMatchMedicine(m, q)).map((m) => [productTab(m), m]), [medicines, q]);
+  const tabs = PRODUCT_TABS.filter((x) => x.key === 'all' || x.key === tab || found.some(([key]) => key === x.key));
+  const list = found.filter(([key]) => tab === 'all' || key === tab).map(([, m]) => m);
+  // Rows of tiles, not FlatList columns: changing those rebuilds the list and loses the place on the page.
+  const perRow = view === 'tiles' ? Math.min(6, Math.max(2, Math.floor((width - 20) / 190))) : 1;
+  const rows = [];
+  for (let i = 0; i < list.length; i += perRow) rows.push(list.slice(i, i + perRow));
 
-  const needsRx = lines.some((l) => l.prescriptionRequired) && !prescription;
+  // Straight to the products, once the page above them has its new height.
+  const showProducts = () => setTimeout(() => listRef.current?.scrollToOffset({ offset: productsTop.current, animated: true }), 80);
+  const pickTab = (key) => {
+    setTab(key);
+    if (key === 'all') listRef.current?.scrollToOffset({ offset: 0, animated: true });
+    else showProducts();
+  };
+  const search = (text) => {
+    setQ(text);
+    if (text.trim()) showProducts();
+  };
+  const pickView = (next) => { setView(next); saveView(next); };
+
+  const needsRx = lines.some(needsPrescriptionUpload) && !prescription;
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
@@ -375,7 +446,7 @@ export function CatalogScreen({ navigation }) {
           <Icon name="magnify" color={C.primary} />
           <TextInput
             value={q}
-            onChangeText={setQ}
+            onChangeText={search}
             onSubmitEditing={() => recordSearch(q)}
             placeholder={t('searchPlaceholder')}
             placeholderTextColor={C.muted}
@@ -394,7 +465,7 @@ export function CatalogScreen({ navigation }) {
         {!q && recentSearches.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginTop: 8 }}>
             {recentSearches.map((term) => (
-              <Pressable key={term} accessibilityRole="button" onPress={() => setQ(term)} style={c.recentChip}>
+              <Pressable key={term} accessibilityRole="button" onPress={() => search(term)} style={c.recentChip}>
                 <Icon name="history" size={14} color={C.text2} />
                 <Text style={{ fontSize: 12, fontWeight: '600', color: C.text2 }}>{term}</Text>
               </Pressable>
@@ -402,17 +473,38 @@ export function CatalogScreen({ navigation }) {
           </ScrollView>
         )}
       </View>
+      <View style={c.tabBar}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" contentContainerStyle={{ paddingHorizontal: 8 }}>
+          {tabs.map(({ key, icon }) => {
+            const on = key === tab;
+            return (
+              <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: on }} aria-selected={on} accessibilityLabel={t(`shopTab_${key}`)} onPress={() => pickTab(key)} style={[c.shopTab, on && { borderColor: C.primaryDark }]}>
+                <Icon name={icon} size={18} color={on ? C.primaryDark : C.text2} />
+                <Text style={{ fontWeight: '700', fontSize: 13, color: on ? C.primaryDark : C.text2 }}>{t(`shopTab_${key}`)}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
       <FlatList
-        data={list}
-        keyExtractor={(m) => `${m.retailerId}-${m.id}`}
-        renderItem={({ item }) => (
-          <MedCard m={item} onAskPharmacist={(med) => { setPharmItem(med); setPharmOpen(true); }} />
-        )}
+        ref={listRef}
+        data={rows}
+        keyExtractor={(row) => `${perRow}-${row[0].retailerId}-${row[0].id}`}
+        renderItem={({ item: row }) => (view === 'list' ? (
+          <MedCard m={row[0]} onAskPharmacist={(med) => { setPharmItem(med); setPharmOpen(true); }} />
+        ) : (
+          <View style={c.tileRow}>
+            {row.map((m) => <ProductTile key={`${m.retailerId}-${m.id}`} m={m} />)}
+            {Array.from({ length: perRow - row.length }, (_, i) => <View key={i} style={{ flex: 1 }} />)}
+          </View>
+        ))}
         contentContainerStyle={{ padding: 16, paddingBottom: count > 0 ? 120 : 32 }}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View>
-            {!q.trim() && f === 0 ? <CareHomeIntro navigation={navigation} /> : null}
+            {/* Its height is where the products start. */}
+            <View onLayout={(e) => { productsTop.current = e.nativeEvent.layout.height + 4; }}>
+            {!q.trim() && tab === 'all' ? <CareHomeIntro navigation={navigation} /> : null}
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                 <Icon name="map-marker-radius-outline" size={16} color={C.text2} />
@@ -532,20 +624,26 @@ export function CatalogScreen({ navigation }) {
               </ScrollView>
             )}
 
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 8 }} style={{ marginTop: 6, marginBottom: 16 }}>
-              {FILTERS.map((x, i) => (
-                <Pressable key={x} onPress={() => setF(i)} style={[c.chip, f === i && { backgroundColor: C.primaryDark, borderColor: C.primaryDark }]}>
-                  <Icon name={filterIcons[i]} size={16} color={f === i ? C.white : C.text2} />
-                  <Text style={{ fontWeight: '700', fontSize: 13, color: f === i ? C.white : C.text2 }}>{x}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-              <Text style={{ fontSize: 18, fontWeight: '700' }}>
-                {selectedRetailer ? `${selectedRetailer.pharmacyName} Inventory` : 'Store Inventory'}
-              </Text>
-              {catalogLoading ? <ActivityIndicator size="small" color={C.primary} /> : <Badge text="Verified stock" tone="ok" />}
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 18, fontWeight: '700' }} numberOfLines={1}>
+                  {tab !== 'all' ? t(`shopTab_${tab}`) : selectedRetailer ? `${selectedRetailer.pharmacyName} Inventory` : 'Store Inventory'}
+                </Text>
+                <Text style={{ fontSize: 12, color: C.text2, marginTop: 2 }}>{t('productCount', { count: list.length })}</Text>
+              </View>
+              {catalogLoading ? <ActivityIndicator size="small" color={C.primary} /> : null}
+              <View style={c.viewSwitch} accessibilityRole="radiogroup">
+                {[['tiles', 'view-grid-outline', 'viewTiles'], ['list', 'view-list-outline', 'viewList']].map(([key, icon, labelKey]) => {
+                  const on = view === key;
+                  return (
+                    <Pressable key={key} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={t(labelKey)} onPress={() => pickView(key)} style={[c.viewBtn, on && { backgroundColor: C.primaryDark }]}>
+                      <Icon name={icon} size={18} color={on ? C.white : C.text2} />
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: on ? C.white : C.text2 }}>{t(labelKey)}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
             {catalogError ? <Text style={{ color: C.errText, fontSize: 12, marginBottom: 10 }}>{catalogError}</Text> : null}
           </View>
@@ -659,7 +757,14 @@ const c = StyleSheet.create({
   storeCardOn: { backgroundColor: C.primaryDark, borderColor: C.primaryDark },
   search: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.white, borderRadius: 14, borderWidth: 1, borderColor: C.border, paddingLeft: 14, paddingRight: 6, height: 54 },
   scanBtn: { width: 42, height: 42, borderRadius: 10, backgroundColor: C.mint, alignItems: 'center', justifyContent: 'center' },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: C.white, borderWidth: 1, borderColor: C.border },
+  tabBar: { backgroundColor: C.white, borderBottomWidth: 1, borderColor: C.border },
+  shopTab: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 46, paddingHorizontal: 12, borderBottomWidth: 3, borderColor: 'transparent' },
+  viewSwitch: { flexDirection: 'row', backgroundColor: C.input, borderRadius: 12, padding: 3 },
+  viewBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 38, paddingHorizontal: 10, borderRadius: 10 },
+  tileRow: { flexDirection: 'row', gap: 12, marginBottom: 12 },
+  tile: { flex: 1, minWidth: 0, padding: 12, gap: 8 },
+  tileThumb: { width: '100%', height: 96, borderRadius: 14 },
+  tileAction: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, borderRadius: 12, paddingHorizontal: 8 },
   bar: { position: 'absolute', left: 12, right: 12, bottom: 12, backgroundColor: C.text, borderRadius: 18, padding: 10, paddingLeft: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, ...shadow2 },
   cartIc: { width: 44, height: 44, borderRadius: 12, backgroundColor: C.primaryDark, alignItems: 'center', justifyContent: 'center' },
   cartCount: { position: 'absolute', top: -6, left: -6, minWidth: 20, height: 20, borderRadius: 10, backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: C.text, paddingHorizontal: 3 },

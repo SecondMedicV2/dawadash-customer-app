@@ -29,7 +29,16 @@ import {
 
 const Ctx = createContext(null);
 
-async function detectDeviceGps() {
+// Exact delivery spots the customer pinned while standing there, by saved address. Kept on this device only.
+const PINS_KEY = 'dawadash_address_pins_v1';
+const loadPins = () => {
+  try { return JSON.parse(globalThis.localStorage?.getItem(PINS_KEY) || '{}') || {}; } catch { return {}; }
+};
+const storePins = (pins) => {
+  try { globalThis.localStorage?.setItem(PINS_KEY, JSON.stringify(pins)); } catch { /* private mode */ }
+};
+
+async function detectDeviceGps({ fresh = false } = {}) {
   if (Platform.OS === 'web' || typeof navigator !== 'undefined') {
     const geo = typeof navigator !== 'undefined' ? navigator.geolocation : null;
     if (!geo || typeof geo.getCurrentPosition !== 'function') {
@@ -44,7 +53,7 @@ async function detectDeviceGps() {
             : 'Unable to determine GPS position right now. Search your area or pin code below.';
           reject(new Error(msg));
         },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+        { enableHighAccuracy: true, timeout: fresh ? 15000 : 10000, maximumAge: fresh ? 0 : 60000 },
       );
     });
   }
@@ -63,7 +72,14 @@ export function AppProvider({ children, services = customerServices, api = custo
   const [authReady, setAuthReady] = useState(false);
   const [cart, setCart] = useState({});
   const [cartRetailerId, setCartRetailerId] = useState(null);
-  const [prescription, setPrescription] = useState(null);
+  const [prescription, setPrescriptionState] = useState(null);
+  // { id, status: 'reading' | 'done', result }: the prescription is read after it is saved, while the customer carries on.
+  const [prescriptionReading, setPrescriptionReading] = useState(null);
+  const setPrescription = useCallback((next) => {
+    setPrescriptionState(next);
+    if (!next) setPrescriptionReading(null);
+  }, []);
+  const [addressPins, setAddressPins] = useState(loadPins);
   const [orders, setOrders] = useState([]);
   const [pharmacistQuestions, setPharmacistQuestions] = useState([]);
   const [refillReminders, setRefillReminders] = useState([]);
@@ -542,10 +558,30 @@ export function AppProvider({ children, services = customerServices, api = custo
     setAddresses([]);
     setSelectedAddressIdState(null);
     setOrders([]);
-  }, [api]);
+    setPrescription(null);
+    setAddressPins({});
+    storePins({});
+  }, [api, setPrescription]);
+
+  const setAddressPin = useCallback((addressId, pin) => {
+    setAddressPins((prev) => {
+      const next = { ...prev };
+      if (pin) next[addressId] = { lat: pin.lat, lng: pin.lng };
+      else delete next[addressId];
+      storePins(next);
+      return next;
+    });
+  }, []);
+
+  /** The customer is at this address now: remember the exact spot for the rider. Browsing stays where it was. */
+  const pinAddressHere = useCallback(async (addressId) => {
+    const pin = await detectDeviceGps({ fresh: true });
+    setAddressPin(addressId, pin);
+    return pin;
+  }, [setAddressPin]);
 
   // Addresses CRUD (sends map point: pin -> GPS -> area's point)
-  const saveAddress = useCallback(async (payload, existingId = null) => {
+  const saveAddress = useCallback(async ({ pin, ...payload }, existingId = null) => {
     const areaLat = pickedPlace?.lat ?? selectedArea?.lat ?? areas[0]?.lat ?? null;
     const areaLng = pickedPlace?.lng ?? selectedArea?.lng ?? areas[0]?.lng ?? null;
     const res = existingId
@@ -557,12 +593,13 @@ export function AppProvider({ children, services = customerServices, api = custo
       });
     await refreshCustomerData();
     const createdId = res?.id || res?.address?.id;
+    if (createdId && pin) setAddressPin(createdId, pin);
     if (createdId) {
       setSelectedAddressIdState(createdId);
       setBrowseOverride(null);
     }
     return res;
-  }, [api, coords, pickedPlace, selectedArea, areas, refreshCustomerData]);
+  }, [api, coords, pickedPlace, selectedArea, areas, refreshCustomerData, setAddressPin]);
 
   const removeAddress = useCallback(async (id) => {
     await api.deleteAddress(id);
@@ -583,24 +620,13 @@ export function AppProvider({ children, services = customerServices, api = custo
     input.file ? input : { ...input, file: await (await fetch(input.uri)).blob() }
   ), []);
 
-  const attachPrescription = useCallback(async (picked) => {
-    const input = await withFile(picked);
-    if (loadStoredSession().token) {
-      const saved = await uploadPrescriptionFile(input);
-      setPrescription({ ...input, id: saved.id, status: saved.status });
-      return saved;
-    }
-    const localDraft = await (services.uploadPrescription || services.attachPrescription)(input);
-    setPrescription({ ...input, ...localDraft, draftOnly: true });
-    return localDraft;
-  }, [services, uploadPrescriptionFile, withFile]);
 
   const replaceOrderPrescription = useCallback(
     async (orderId, input) => uploadPrescriptionFile(await withFile(input), orderId),
     [uploadPrescriptionFile, withFile],
   );
 
-  /** Reads an uploaded prescription and puts the medicines that match this pharmacy's stock into the cart. */
+  /** Finds the medicines on an uploaded prescription in this pharmacy's stock. */
   const readPrescription = useCallback(async (prescriptionId) => {
     const store = selectedRetailer;
     if (!store) return { reason: 'no_store', items: [], store: null };
@@ -614,12 +640,36 @@ export function AppProvider({ children, services = customerServices, api = custo
     const matched = reading.items.filter((it) => it.status === 'matched');
     const offered = [...matched.map((it) => it.item), ...reading.items.flatMap((it) => it.options.map((o) => o.item))];
     setKnownMedicines((prev) => ({ ...prev, ...Object.fromEntries(offered.map((m) => [m.id, m])) }));
-    if (matched.length) {
-      setCart((prev) => mergeIntoCart(prev, matched));
-      setCartRetailerId(store.id);
-    }
     return { ...reading, store };
   }, [api, selectedRetailer]);
+
+  /** Saves the prescription and returns at once. Reading it takes up to a minute and goes on in the background. */
+  const attachPrescription = useCallback(async (picked) => {
+    const input = await withFile(picked);
+    const online = Boolean(loadStoredSession().token);
+    const saved = online
+      ? await uploadPrescriptionFile(input)
+      : await (services.uploadPrescription || services.attachPrescription)(input);
+    setPrescription(online ? { ...input, id: saved.id, status: saved.status } : { ...input, ...saved, draftOnly: true });
+    setPrescriptionReading({ id: saved.id, status: 'reading', result: null });
+    void readPrescription(saved.id).then((result) => {
+      // Removed, replaced or already ordered meanwhile: this answer is no longer wanted.
+      setPrescriptionReading((now) => (now?.id === saved.id ? { ...now, status: 'done', result } : now));
+    });
+    return saved;
+  }, [services, uploadPrescriptionFile, withFile, readPrescription, setPrescription]);
+
+  /** The customer opened the result: only now do the matched medicines go into the cart, once. */
+  const acceptPrescriptionReading = useCallback(() => {
+    const { result, accepted } = prescriptionReading || {};
+    if (!result || accepted) return;
+    const matched = result.items.filter((it) => it.status === 'matched');
+    if (matched.length) {
+      setCart((prev) => mergeIntoCart(prev, matched));
+      setCartRetailerId(result.store.id);
+    }
+    setPrescriptionReading((now) => (now ? { ...now, accepted: true } : now));
+  }, [prescriptionReading]);
 
   const fetchQuote = useCallback(async ({ fulfillmentMode, addressId, deliveryAddress, items }) => {
     const retailerId = cartRetailerId || selectedRetailerId;
@@ -637,6 +687,7 @@ export function AppProvider({ children, services = customerServices, api = custo
     prescriptionId,
     items,
     idempotencyKey,
+    pin,
   }) => {
     const retailerId = explicitRetailerId || cartRetailerId || selectedRetailerId;
     if (!retailerId) throw new Error('Select a nearby verified pharmacy before placing an order.');
@@ -658,6 +709,7 @@ export function AppProvider({ children, services = customerServices, api = custo
         deliveryAddress,
         prescriptionId: resolvedRxId,
         items,
+        ...(pin ? { deliveryLat: pin.lat, deliveryLng: pin.lng, locationPinned: true } : {}),
       },
       key,
     );
@@ -666,7 +718,7 @@ export function AppProvider({ children, services = customerServices, api = custo
     const ordList = await api.listOrders().catch(() => ({ orders: [res.order] }));
     setOrders(ordList.orders || [res.order]);
     return res.order;
-  }, [api, cartRetailerId, selectedRetailerId, prescription, clearCart, uploadPrescriptionFile]);
+  }, [api, cartRetailerId, selectedRetailerId, prescription, setPrescription, clearCart, uploadPrescriptionFile]);
 
   const initiateRazorpayOrder = useCallback((orderId) => api.createRazorpayOrder(orderId), [api]);
 
@@ -939,7 +991,11 @@ export function AppProvider({ children, services = customerServices, api = custo
     listOrders,
     attachPrescription,
     replaceOrderPrescription,
-    readPrescription,
+    prescriptionReading,
+    acceptPrescriptionReading,
+    addressPins,
+    pinAddressHere,
+    setAddressPin,
     placeLabBooking,
     subscribeOrderStatus,
   };

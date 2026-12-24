@@ -174,6 +174,7 @@ export function ProfileScreen({ navigation }) {
         latitude: pinnedCoords?.lat ?? coords?.lat ?? areaLat,
         longitude: pinnedCoords?.lng ?? coords?.lng ?? areaLng,
         isDefault: addresses.length === 0,
+        pin: pinnedCoords,
       });
       setAddrLine('');
       setAddrPincode('');

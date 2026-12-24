@@ -112,7 +112,7 @@ export function subscribeToOrderChannel(orderId, { onOrderEvent, onRiderLocation
   });
 
   channel
-    .on('broadcast', { event: 'order_event' }, ({ payload }) => {
+    .on('broadcast', { event: 'order_updated' }, ({ payload }) => {
       if (typeof onOrderEvent === 'function') onOrderEvent(payload);
     })
     .on('broadcast', { event: 'rider_location' }, ({ payload }) => {

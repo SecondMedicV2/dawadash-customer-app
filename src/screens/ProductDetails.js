@@ -5,11 +5,11 @@ import { C } from '../theme';
 import { Badge, Btn, Icon, notify } from '../ui';
 import { useApp } from '../store';
 import { ProductThumb } from '../components/ProductThumb';
-import { inrPaise } from '../apiClient';
+import { inrPaise, needsPrescriptionUpload } from '../apiClient';
 import { buildProductAboutText, buildProductDetailRows, formatBatchExpiry } from '../utils/trustHelpers.mjs';
 
 export function ProductDetailsScreen({ route }) {
-  const { setQty, selectedRetailer, count } = useApp();
+  const { cart, setQty, selectedRetailer, count } = useApp();
   const navigation = useNavigation();
   const item = route.params?.item || {};
   const goBack = useCallback(() => navigation.goBack(), [navigation]);
@@ -29,7 +29,10 @@ export function ProductDetailsScreen({ route }) {
     if (!selectedRetailer) { notify('Select a pharmacy first', 'Pick a nearby verified store before adding to cart.'); return; }
     if (!inStock) { notify('Out of stock', `${item.name || 'This product'} is currently unavailable.`); return; }
     if (item.notOrderable) { notify('Not available online yet', `${item.name || 'This product'} cannot be ordered online yet.`); return; }
-    setQty(item.id || item.itemId, (count || 0) + 1, item.retailerId || item.storeId || selectedRetailer.id);
+    const id = item.id || item.itemId;
+    const inCart = cart[id] || 0; // of this product, not the whole cart
+    if (inCart >= available) { notify('No more in stock', `All ${available} available are already in your cart.`); return; }
+    setQty(id, inCart + 1, item.retailerId || item.storeId || selectedRetailer.id);
     void navigation.goBack();
   };
 
@@ -47,7 +50,7 @@ export function ProductDetailsScreen({ route }) {
 
       <View style={s.imageCard}>
         <ProductThumb item={item} size={140} iconSize={48} style={s.thumb} />
-        {item.prescriptionRequired && <Badge text="Rx required" tone="err" icon="alert-circle-outline" style={s.rxBadge} />}
+        {item.prescriptionRequired && <Badge text={needsPrescriptionUpload(item) ? 'Rx required' : 'Pharmacist checks'} tone={needsPrescriptionUpload(item) ? 'err' : 'warn'} icon="alert-circle-outline" style={s.rxBadge} />}
         {off > 0 && mrp && <View style={s.offChip}><Text style={s.offText}>{off}% OFF</Text></View>}
       </View>
 

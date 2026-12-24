@@ -1,10 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { BRAND, C, shadow2 } from '../theme';
-import { Icon, notify, Text } from '../ui';
+import { Btn, Card, Icon, notify, SectionTitle, T, Text } from '../ui';
 import { useApp } from '../store';
 import { LiveCamera } from '../components/LiveCamera';
 import { PrescriptionResult } from '../components/PrescriptionResult';
@@ -13,15 +13,18 @@ import { compressPrescriptionPhoto, removeTemporaryPhoto } from '../prescription
 
 const PDF_MAX_BYTES = 10 * 1024 * 1024;
 
-const BUSY_TEXT = { uploading: 'UPLOADING…', reading: 'READING YOUR PRESCRIPTION…' };
+const BUSY_TEXT = { uploading: 'SAVING…' };
 
 const Corner = ({ style }) => <View style={[s.corner, style]} />;
 
 export function ScannerScreen({ navigation, route }) {
-  const { attachPrescription, replaceOrderPrescription, readPrescription, cart, setQty, user } = useApp();
+  const { attachPrescription, replaceOrderPrescription, prescriptionReading, acceptPrescriptionReading, cart, setQty, user } = useApp();
   const requireLogin = useRequireLogin();
-  const [busy, setBusy] = useState(null); // null | 'picking' | 'uploading' | 'reading'
-  const [reading, setReading] = useState(null);
+  const [busy, setBusy] = useState(null); // null | 'picking' | 'uploading'
+  // After a scan, or opened from the "we found your medicines" bar: show the prescription instead of the camera.
+  const [showSaved, setShowSaved] = useState(Boolean(route.params?.review));
+  const saved = showSaved && !route.params?.orderId ? prescriptionReading : null;
+  const reading = saved?.result || null;
   const camera = useRef(null);
   const [live, setLive] = useState(false);
   const focused = useIsFocused();
@@ -60,9 +63,8 @@ export function ScannerScreen({ navigation, route }) {
         if (navigation.isFocused()) navigation.goBack();
         return;
       }
-      const saved = await attachPrescription(input);
-      setBusy('reading');
-      setReading(await readPrescription(saved.id));
+      await attachPrescription(input);
+      setShowSaved(true);
     } catch {
       notify('Prescription not attached', 'Please try again.');
     } finally {
@@ -87,13 +89,32 @@ export function ScannerScreen({ navigation, route }) {
     DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: false })
   );
 
+  useEffect(() => {
+    if (reading && focused) acceptPrescriptionReading();
+  }, [reading, focused, acceptPrescriptionReading]);
+
+  // The prescription stays attached to the cart. With nothing in the cart yet, choose the medicines first.
+  const carryOn = () => navigation.popTo('Main', { screen: Object.values(cart).some((n) => n > 0) ? 'Cart' : 'Medicines' });
+  const scanAgain = () => setShowSaved(false);
+
+  if (saved && !reading) {
+    return (
+      <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 16, gap: 14 }}>
+        <Card>
+          <SectionTitle icon="check-circle-outline" title="Prescription saved" style={{ marginBottom: 6 }} />
+          <T>You do not have to wait. We are finding your medicines and will tell you when they are ready.</T>
+        </Card>
+        <Btn title="Continue with prescription" icon="arrow-right" onPress={carryOn} />
+        <Btn title="Scan again" icon="camera" variant="soft" onPress={scanAgain} />
+      </ScrollView>
+    );
+  }
+
   if (reading) {
     return (
       <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
         <PrescriptionResult reading={reading} cart={cart} setQty={setQty} customerName={user?.fullName}
-          onScanAgain={() => setReading(null)}
-          // The prescription stays attached to the cart. With nothing in the cart yet, choose the medicines first.
-          onContinue={() => navigation.popTo('Main', { screen: Object.values(cart).some((n) => n > 0) ? 'Cart' : 'Medicines' })} />
+          onScanAgain={scanAgain} onContinue={carryOn} />
       </ScrollView>
     );
   }
@@ -141,7 +162,7 @@ export function ScannerScreen({ navigation, route }) {
       </View>
 
       <Text style={{ fontSize: 12, color: C.text2, textAlign: 'center', marginTop: 14 }}>
-        Photograph the whole prescription in good light, or choose a PDF. Google AI reads it to find your medicines and add them to your cart; a pharmacist checks them.
+        Photograph the whole prescription in good light, or choose a PDF. It is saved at once. Google AI then finds your medicines while you carry on; a pharmacist checks them.
       </Text>
     </ScrollView>
   );
