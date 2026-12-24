@@ -14,7 +14,7 @@ const booking = (extra = {}) => ({
 });
 const RAVI = { name: 'Ravi Kumar', phone: '+919811111111' };
 
-async function open(page, bookings = [], path = '/labs', { guest = false } = {}) {
+async function open(page, bookings = [], path = '/labs', { guest = false, before } = {}) {
   const state = { bookings, posts: [], refuse: null, down: false, opened: [] };
   await page.exposeFunction('sawOpen', (u) => { state.opened.push(u); });
   await page.addInitScript((u) => {
@@ -45,6 +45,7 @@ async function open(page, bookings = [], path = '/labs', { guest = false } = {})
     }
     return json({});
   });
+  await before?.(); // routes added last are asked first
   await page.goto(path);
   return state;
 }
@@ -161,4 +162,21 @@ test('a failed load says so and can be tried again', async ({ page }) => {
   state.down = false;
   await button(page, 'Try again').click();
   await expect(page.getByText('LAB-00001')).toBeVisible();
+});
+
+test('the payment pop-up also shows when the app opens with an expired saved sign-in', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('sb-placeholder-auth-token', JSON.stringify({
+    access_token: 'fresh', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'u1', email: 'x@test.local' },
+  })));
+  const refused = [];
+  const state = await open(page, [booking({ status: 'COLLECTED', technician: RAVI })], '/', {
+    before: () => page.route(/dawadash-api\.secondmedic\.com\/v2\/lab/, (r) => {
+      if (r.request().method() === 'OPTIONS' || r.request().headers().authorization === 'Bearer fresh') return r.fallback();
+      refused.push(r.request().url());
+      return r.fulfill({ status: 401, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"error":"Invalid or expired authentication token."}' });
+    }),
+  });
+  await expect(page.getByText('Please pay Ravi Kumar')).toBeVisible();
+  expect(refused).toEqual([]);
+  expect(state.posts).toEqual([]);
 });

@@ -877,12 +877,13 @@ export function AppProvider({ children, services = customerServices, api = custo
   }, [userId, api, refreshCustomerData]);
 
   // Lab bookings: loaded at sign-in and on each notification, then every minute while one is still open.
+  // Not before authReady: until then the saved sign-in may be an expired one, which the API refuses.
   const labBookingOpen = labBookings.some(isOpenBooking);
   useEffect(() => {
-    if (!userId) return undefined;
+    if (!userId || !authReady) return undefined;
     void loadLabBookings();
     return onPush(() => { void loadLabBookings(); });
-  }, [userId, loadLabBookings]);
+  }, [userId, authReady, loadLabBookings]);
   useEffect(() => {
     if (!userId || !labBookingOpen) return undefined;
     const refresh = () => { if (globalThis.document?.visibilityState !== 'hidden') void loadLabBookings(); };
