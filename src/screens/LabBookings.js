@@ -3,7 +3,7 @@ import { Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-n
 import { Badge, Btn, Card, confirmAction, Icon, notify, Text, TextInput } from '../ui';
 import { useApp } from '../store';
 import { inrPaise } from '../apiClient';
-import { bookingBadge, bookingProblem, bookingSteps, canChangeBooking, slotText, visitDays } from '../labBooking.mjs';
+import { bookingBadge, bookingProblem, bookingSteps, canChangeBooking, isNearLucknow, slotText, visitDays } from '../labBooking.mjs';
 import { C } from '../theme';
 
 const GENDERS = [['FEMALE', 'Female'], ['MALE', 'Male'], ['OTHER', 'Other']];
@@ -74,17 +74,46 @@ function Total({ items }) {
 
 /** Who, where and when, for the chosen tests. `items` come from the price list (price in rupees). */
 export function LabBookingSheet({ items, onClose, onBooked }) {
-  const { user, addresses, selectedAddressId, placeLabBooking } = useApp();
-  const addressFields = (a) => ({ addressId: a?.id || null, addressLine: a ? [a.addressLine, a.locality, a.city].filter(Boolean).join(', ') : '', pincode: a?.pincode || '' });
+  const { user, addresses, addressPins, selectedAddressId, placeLabBooking, locateHere } = useApp();
+  const pinOf = (a) => { const pin = addressPins[a?.id]; return pin && isNearLucknow(pin) ? { lat: pin.lat, lng: pin.lng } : null; };
+  const addressFields = (a) => ({ addressId: a?.id || null, location: pinOf(a), placeLabel: '', addressLine: a ? [a.addressLine, a.locality, a.city].filter(Boolean).join(', ') : '', pincode: a?.pincode || '' });
   const [form, setForm] = useState(() => ({
     name: user?.fullName || '', age: '', gender: '', phone: String(user?.rawPhone || ''), slotStart: null,
     ...addressFields(addresses.find((a) => a.id === selectedAddressId) || addresses[0]),
   }));
   const [problem, setProblem] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [locationNote, setLocationNote] = useState(null);
   const requestId = useRef(newRequestId()); // one per opened form, so a retry never books twice
   const set = (patch) => { setForm((prev) => ({ ...prev, ...patch })); setProblem(null); };
   const priced = items.map((item) => ({ id: item.id, name: item.name, pricePaise: item.price * 100 }));
+
+  const addGps = async () => {
+    setLocating(true);
+    setLocationNote(null);
+    try {
+      const { lat, lng, place } = await locateHere();
+      if (!isNearLucknow({ lat, lng })) {
+        setLocationNote('You are outside Lucknow now, so your location was not added. Type the Lucknow address below.');
+        return;
+      }
+      // A saved address is another place: its text goes, what the customer typed stays.
+      setForm((prev) => ({
+        ...prev,
+        location: { lat, lng },
+        placeLabel: place.label,
+        addressId: null,
+        addressLine: prev.addressId ? '' : prev.addressLine,
+        pincode: place.pincode || (prev.addressId ? '' : prev.pincode),
+      }));
+      setProblem(null);
+    } catch {
+      setLocationNote('Your location was not found. Allow location for this app and try again, or type the address.');
+    } finally {
+      setLocating(false);
+    }
+  };
 
   const submit = async () => {
     const missing = bookingProblem(form);
@@ -99,6 +128,7 @@ export function LabBookingSheet({ items, onClose, onBooked }) {
         phone: form.phone,
         addressLine: form.addressLine.trim(),
         pincode: form.pincode,
+        location: form.location,
         slotStart: form.slotStart,
       });
       onBooked(booking);
@@ -133,9 +163,19 @@ export function LabBookingSheet({ items, onClose, onBooked }) {
       <Label>Address in Lucknow</Label>
       {addresses.length > 0 && (
         <View style={s.wrap}>
-          {addresses.map((a) => <Chip key={a.id} label={a.label || 'Saved address'} selected={form.addressId === a.id} onPress={() => set(addressFields(a))} />)}
+          {addresses.map((a) => <Chip key={a.id} label={a.label || 'Saved address'} selected={form.addressId === a.id} onPress={() => { set(addressFields(a)); setLocationNote(null); }} />)}
         </View>
       )}
+      {form.location ? (
+        <View style={s.technician}>
+          <Icon name="crosshairs-gps" size={22} color={C.primaryDark} />
+          <Text style={{ flex: 1, fontSize: 13, color: C.text }}>GPS location added{form.placeLabel ? `: ${form.placeLabel}` : ''}. The technician gets it on the map.</Text>
+          <Btn small variant="soft" title="Remove" accessibilityLabel="Remove GPS location" onPress={() => set({ location: null, placeLabel: '' })} style={{ minHeight: 44 }} />
+        </View>
+      ) : (
+        <Btn variant="outline" icon="crosshairs-gps" title={locating ? 'Finding your location…' : 'Use my GPS location'} disabled={locating} onPress={() => { void addGps(); }} style={{ minHeight: 44 }} />
+      )}
+      {!!locationNote && <Text accessibilityRole="alert" style={{ fontSize: 13, fontWeight: '600', color: C.warnText }}>{locationNote}</Text>}
       <TextInput value={form.addressLine} onChangeText={(addressLine) => set({ addressLine, addressId: null })} accessibilityLabel="Full address" placeholder="House, street and area" placeholderTextColor={C.muted} maxLength={300} style={s.input} />
       <TextInput value={form.pincode} onChangeText={(v) => set({ pincode: v.replace(/\D/g, '').slice(0, 6), addressId: null })} accessibilityLabel="PIN code" placeholder="6-digit PIN code" placeholderTextColor={C.muted} keyboardType="number-pad" style={s.input} />
 

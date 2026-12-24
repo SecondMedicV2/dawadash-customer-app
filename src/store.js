@@ -445,6 +445,12 @@ export function AppProvider({ children, services = customerServices, api = custo
     }
   }, [areas]);
 
+  /** This phone's exact position now and the name of the place; leaves the shopping location alone. */
+  const locateHere = useCallback(async () => {
+    const gps = await detectDeviceGps({ fresh: true });
+    return { ...gps, place: await reverseGeocodePlace(gps, { areas }) };
+  }, [areas]);
+
   const selectRetailer = useCallback((retailerId, { resetCart = false } = {}) => {
     if (resetCart) {
       setCart({});
@@ -1038,6 +1044,7 @@ export function AppProvider({ children, services = customerServices, api = custo
     pinAddressHere,
     setAddressPin,
     placeLabBooking,
+    locateHere,
     subscribeOrderStatus,
   };
 

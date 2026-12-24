@@ -84,7 +84,7 @@ test('several tests are booked in one visit', async ({ page }) => {
   expect(second.itemIds.length).toBe(2);
   expect(second.itemIds[0]).toBe('tc-f80');
   expect(Number.isInteger(second.totalPaise)).toBe(true);
-  expect(second).toMatchObject({ patient: { name: 'Asha Verma', age: 42, gender: 'FEMALE' }, phone: '9876543210', pincode: '226010', slotStart: tomorrow7() });
+  expect(second).toMatchObject({ location: null, patient: { name: 'Asha Verma', age: 42, gender: 'FEMALE' }, phone: '9876543210', pincode: '226010', slotStart: tomorrow7() });
 });
 
 test('the visit is followed to payment and report', async ({ page }) => {
@@ -179,4 +179,42 @@ test('the payment pop-up also shows when the app opens with an expired saved sig
   await expect(page.getByText('Please pay Ravi Kumar')).toBeVisible();
   expect(refused).toEqual([]);
   expect(state.posts).toEqual([]);
+});
+
+test.describe('GPS location', () => {
+  const start = async (page, at) => {
+    await page.context().grantPermissions(['geolocation']);
+    await page.context().setGeolocation({ latitude: at[0], longitude: at[1] });
+    await page.route(/photon/, (r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify({
+      features: [{ geometry: { coordinates: [at[1], at[0]] }, properties: { name: 'Hazratganj', district: 'Hazratganj', city: 'Lucknow', postcode: '226001', countrycode: 'IN' } }],
+    }) }));
+    const state = await open(page);
+    await search(page, 'cbc');
+    await button(page, 'Add Complete Blood Count (CBC)').click();
+    await button(page, 'Book selected tests').click();
+    await button(page, 'Use my GPS location').click();
+    return state;
+  };
+
+  test('in Lucknow the exact spot goes with the booking', async ({ page }) => {
+    const state = await start(page, [26.8505, 80.9462]);
+    await expect(page.getByText(/GPS location added: Hazratganj/)).toBeVisible();
+    await expect(page.getByLabel('PIN code')).toHaveValue('226001');
+    await expect(page.getByLabel('Full address')).toHaveValue(''); // the saved home address is another place
+    await page.screenshot({ path: 'test-results/c-gps.png' });
+    await page.getByLabel('Full address').fill('Flat 4, 9 MG Marg');
+    await page.getByLabel('Age in years').fill('42');
+    await page.getByRole('radio', { name: 'Female', exact: true }).click();
+    await page.getByRole('radio', { name: 'Tomorrow' }).click();
+    await page.getByRole('radio', { name: '7 AM–8 AM' }).click();
+    await button(page, 'Confirm booking').click();
+    await expect(page.getByText(/LAB-00001 is booked/)).toBeVisible();
+    expect(state.posts[0][1]).toMatchObject({ location: { lat: 26.8505, lng: 80.9462 }, pincode: '226001', addressLine: 'Flat 4, 9 MG Marg' });
+  });
+
+  test('outside Lucknow it is not used, and the address stays', async ({ page }) => {
+    await start(page, [19.02, 73.01]);
+    await expect(page.getByText(/You are outside Lucknow now/)).toBeVisible();
+    await expect(page.getByLabel('Full address')).toHaveValue('12 Vikas Khand, Gomti Nagar, Lucknow');
+  });
 });

@@ -1,4 +1,6 @@
 // Rules shared by the lab booking screens. The API checks all of them again (apps/backend/src/lab/bookings.js).
+import { haversineKm } from './locationService.mjs';
+
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const IST = 5.5 * HOUR;
@@ -43,6 +45,10 @@ export function bookingProblem({ name, age, gender, phone, addressLine, pincode,
   if (!slotStart) return 'Choose a date and time for the visit.';
   return null;
 }
+
+const LUCKNOW = { lat: 26.8467, lng: 80.9462 };
+/** Within about 60 km of the city centre: a spot further away cannot be the home that is visited. */
+export const isNearLucknow = (at) => haversineKm(LUCKNOW.lat, LUCKNOW.lng, at.lat, at.lng) <= 60;
 
 const OPEN = new Set(['BOOKED', 'ACCEPTED', 'ASSIGNED', 'ON_THE_WAY', 'COLLECTED']);
 /** Something can still change: worth checking the server for news. */

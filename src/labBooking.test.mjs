@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bookingBadge, bookingProblem, bookingSteps, canChangeBooking, isOpenBooking, slotText, visitDays } from './labBooking.mjs';
+import { bookingBadge, bookingProblem, bookingSteps, canChangeBooking, isNearLucknow, isOpenBooking, slotText, visitDays } from './labBooking.mjs';
 
 test('visits are offered hourly from 6 AM to 8 PM Indian time, from two hours ahead for a week', () => {
   const days = visitDays(Date.parse('2026-12-24T03:10:00Z')); // 8:40 AM in India
@@ -9,6 +9,12 @@ test('visits are offered hourly from 6 AM to 8 PM Indian time, from two hours ah
   assert.deepEqual([days[1].label, days[1].slots.length, days[1].slots[0].label, days[1].slots.at(-1).label], ['Tomorrow', 14, '6 AM–7 AM', '7 PM–8 PM']);
   assert.equal(visitDays(Date.parse('2026-12-24T12:00:00Z'))[0].label, 'Tomorrow'); // 5:30 PM: nothing left today
   assert.equal(slotText('2026-12-25T01:30:00Z').replace(/\s/g, ' '), 'Fri, 25 Dec, 7 AM–8 AM');
+});
+
+test('only a spot in or around Lucknow is taken as the visit location', () => {
+  assert.ok(isNearLucknow({ lat: 26.85, lng: 81.0 }));
+  assert.ok(!isNearLucknow({ lat: 19.02, lng: 73.01 })); // Navi Mumbai
+  assert.ok(!isNearLucknow({ lat: 26.45, lng: 80.33 })); // Kanpur
 });
 
 test('the form says what is missing', () => {
