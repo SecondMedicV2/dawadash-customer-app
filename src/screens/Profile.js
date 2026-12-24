@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Badge, Btn, Card, confirmAction, Icon, notify, SectionTitle, Text, TextInput } from '../ui';
 import { useApp } from '../store';
 import { DemoBanner } from '../components/DemoBanner';
@@ -33,6 +33,12 @@ function Row({ icon, title, sub, onPress, right }) {
       <Icon name="chevron-right" size={22} color={C.muted} />
     </Pressable>
   );
+}
+
+// A plain page (public/photo-credits), like the download page. The photo licence requires these credits.
+function PhotoCreditsRow() {
+  if (Platform.OS !== 'web') return null;
+  return <Row icon="image-outline" title="Photo credits" sub="Who took our product photos" onPress={() => window.location.assign('/photo-credits/')} />;
 }
 
 export function ProfileScreen({ navigation }) {
@@ -95,6 +101,7 @@ export function ProfileScreen({ navigation }) {
             sub={t('labsCardSub')}
             onPress={() => navigation.navigate('Labs')}
           />
+          <PhotoCreditsRow />
         </Card>
         <AskPharmacistModal visible={pharmOpen} onClose={() => setPharmOpen(false)} />
       </ScrollView>
@@ -347,6 +354,7 @@ export function ProfileScreen({ navigation }) {
           <Row icon="history" title={t('myMedicines')} sub="Reorder past items to cart & set reminders" onPress={() => navigation.navigate('Refills')} />
           <Row icon="line-scan" title={t('uploadPrescription')} sub="Camera photo or PDF" onPress={() => navigation.navigate('Scanner')} />
           <Row icon="flask-outline" title="Lab tests & reports" sub={`${labBookings.length} lab booking${labBookings.length === 1 ? '' : 's'}`} onPress={() => navigation.navigate('Main', { screen: 'Lab Tests' })} />
+          <PhotoCreditsRow />
         </Card>
       </View>
 
