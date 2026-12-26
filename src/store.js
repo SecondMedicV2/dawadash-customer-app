@@ -12,6 +12,7 @@ import {
   saveStoredSession,
 } from './apiClient';
 import { DEMO_USER } from './localData';
+import { loadCart, saveCart } from './cartStorage.mjs';
 import { mergeIntoCart } from './prescriptionReading.mjs';
 import { clearStart, loadStart, saveStart } from './startCache.mjs';
 import {
@@ -73,8 +74,9 @@ async function detectDeviceGps({ fresh = false } = {}) {
 export function AppProvider({ children, services = customerServices, api = customerApi, demoMode = false }) {
   const [user, setUserState] = useState(() => (demoMode ? normalizeUser(DEMO_USER) : normalizeUser(loadStoredSession().user)));
   const [authReady, setAuthReady] = useState(false);
-  const [cart, setCart] = useState({});
-  const [cartRetailerId, setCartRetailerId] = useState(null);
+  const [savedCart] = useState(() => (demoMode ? { cart: {}, retailerId: null, items: {} } : loadCart()));
+  const [cart, setCart] = useState(savedCart.cart);
+  const [cartRetailerId, setCartRetailerId] = useState(savedCart.retailerId);
   const [prescription, setPrescriptionState] = useState(null);
   // { id, status: 'reading' | 'done', result }: the prescription is read after it is saved, while the customer carries on.
   const [prescriptionReading, setPrescriptionReading] = useState(null);
@@ -129,7 +131,10 @@ export function AppProvider({ children, services = customerServices, api = custo
   const wholeCatalogRef = useRef(null);
 
   const [medicines, setMedicines] = useState(start?.items || []);
-  const [knownMedicines, setKnownMedicines] = useState(() => Object.fromEntries((start?.items || []).map((m) => [m.id, m])));
+  const [knownMedicines, setKnownMedicines] = useState(() => ({ ...savedCart.items, ...Object.fromEntries((start?.items || []).map((m) => [m.id, m])) }));
+  useEffect(() => {
+    if (!demoMode) saveCart({ cart, retailerId: cartRetailerId, known: knownMedicines });
+  }, [demoMode, cart, cartRetailerId, knownMedicines]);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogError, setCatalogError] = useState(null);
   const catalogRequestSeqRef = useRef(0);
@@ -596,9 +601,10 @@ export function AppProvider({ children, services = customerServices, api = custo
     setLabBookings([]);
     setLabBookingsError(null);
     setPrescription(null);
+    clearCart(); // it is kept on this device: not for the next person who signs in
     setAddressPins({});
     storePins({});
-  }, [api, setPrescription]);
+  }, [api, clearCart, setPrescription]);
 
   const setAddressPin = useCallback((addressId, pin) => {
     setAddressPins((prev) => {

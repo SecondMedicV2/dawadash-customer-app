@@ -95,7 +95,7 @@ export async function getSupabaseAccessToken() {
 
 export async function signOutSupabase() {
   try {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: 'local' }); // this device only
   } catch {
     // Ignore local signout cleanup error
   }
