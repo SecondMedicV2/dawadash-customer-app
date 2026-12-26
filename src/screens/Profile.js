@@ -99,7 +99,7 @@ export function ProfileScreen({ navigation }) {
             icon="flask-outline"
             title={t('labsCardTitle')}
             sub={t('labsCardSub')}
-            onPress={() => navigation.navigate('Labs')}
+            onPress={() => navigation.navigate('Main', { screen: 'Lab Tests' })}
           />
           <PhotoCreditsRow />
         </Card>

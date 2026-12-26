@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Icon, Text } from '../ui';
 import { C } from '../theme';
 import { useTranslation } from '../i18n';
@@ -15,6 +15,27 @@ export function OfflineBanner({ onRetry }) {
           <Text style={s.btnTxt}>{t('retry')}</Text>
         </Pressable>
       ) : null}
+    </View>
+  );
+}
+
+/** A grey shape the size of what is coming, so nothing moves when it arrives. */
+export const Bone = ({ style }) => <View style={[s.block, style]} />;
+
+/** The outline of a row of product tiles in the catalogue. */
+export function SkeletonTiles({ perRow }) {
+  return (
+    <View style={{ flexDirection: 'row', gap: 12, marginBottom: 12 }} accessibilityLabel="Loading products">
+      {Array.from({ length: perRow }, (_, i) => (
+        <View key={i} style={[s.skel, { flex: 1, minWidth: 0, padding: 12, gap: 8, marginBottom: 0 }]}>
+          <Bone style={{ height: 96, borderRadius: 14 }} />
+          <Bone style={{ width: 64, height: 22, borderRadius: 11 }} />
+          <View style={{ height: 38, gap: 6 }}><Bone style={{ height: 14 }} /><Bone style={{ width: '60%', height: 14 }} /></View>
+          <Bone style={{ width: '45%', height: 12 }} />
+          <Bone style={{ width: '55%', height: 20, marginBottom: 16 }} />
+          <Bone style={{ height: 44, borderRadius: 12 }} />
+        </View>
+      ))}
     </View>
   );
 }
@@ -48,5 +69,9 @@ const s = StyleSheet.create({
     backgroundColor: C.white, borderRadius: 18, padding: 14, marginBottom: 12,
     borderWidth: 1, borderColor: C.border,
   },
-  block: { backgroundColor: C.input, borderRadius: 6 },
+  block: {
+    backgroundColor: C.input,
+    borderRadius: 6,
+    ...(Platform.OS === 'web' ? { animationKeyframes: { '0%, 100%': { opacity: 1 }, '50%': { opacity: 0.5 } }, animationDuration: '1.4s', animationIterationCount: 'infinite' } : null),
+  },
 });

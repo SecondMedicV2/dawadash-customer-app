@@ -106,7 +106,7 @@ const s = StyleSheet.create({
   subtitle: { color: '#D3F4E4', fontSize: 13, lineHeight: 18 },
   upload: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 38, paddingHorizontal: 12, borderRadius: 22, backgroundColor: '#CEF5DF' },
   uploadText: { color: '#004C45', fontSize: 13, fontWeight: '700' },
-  art: { position: 'absolute', right: 0, top: 0, bottom: 0, width: '31%', overflow: 'hidden' },
+  art: { position: 'absolute', right: 0, top: 0, bottom: 0, width: '31%', maxWidth: 150, overflow: 'hidden' },
   orbit: { position: 'absolute', width: 155, height: 155, borderRadius: 78, backgroundColor: '#128575', top: -25, right: -35 },
   orbitInner: { position: 'absolute', width: 110, height: 110, borderRadius: 55, borderWidth: 1, borderColor: '#46A18C', top: -2, right: -15 },
   bag: { position: 'absolute', top: 45, right: '12%', width: '71%', height: 76, transform: [{ rotate: '9deg' }] },

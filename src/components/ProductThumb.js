@@ -1,21 +1,21 @@
 import React, { useState } from 'react';
-import { Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { C } from '../theme';
-import { Icon } from '../ui';
+import { Icon, Text } from '../ui';
 import { productKind } from '../productKind.mjs';
 
 const PRODUCT_IMAGES = {
-  dolo650: require('../../assets/products/dolo-650.jpg'),
-  glycomet500: require('../../assets/products/glycomet-500-sr.jpg'),
-  augmentin625: require('../../assets/products/augmentin-625.jpg'),
-  shelcal500: require('../../assets/products/shelcal-500.jpg'),
-  honitus: require('../../assets/products/dabur-honitus.png'),
-  crocin650: require('../../assets/products/crocin-650.png'),
-  calpol650: require('../../assets/products/calpol-650.jpg'),
-  azithral500: require('../../assets/products/azithral-500.jpg'),
-  bpMonitor: require('../../assets/products/omron-bp-monitor.jpg'),
-  glucoseMeter: require('../../assets/products/accu-chek-meter.png'),
-  pulseOximeter: require('../../assets/products/pulse-oximeter.jpg'),
+  dolo650: require('../../assets/products/dolo-650.webp'),
+  glycomet500: require('../../assets/products/glycomet-500-sr.webp'),
+  augmentin625: require('../../assets/products/augmentin-625.webp'),
+  shelcal500: require('../../assets/products/shelcal-500.webp'),
+  honitus: require('../../assets/products/dabur-honitus.webp'),
+  crocin650: require('../../assets/products/crocin-650.webp'),
+  calpol650: require('../../assets/products/calpol-650.webp'),
+  azithral500: require('../../assets/products/azithral-500.webp'),
+  bpMonitor: require('../../assets/products/omron-bp-monitor.webp'),
+  glucoseMeter: require('../../assets/products/accu-chek-meter.webp'),
+  pulseOximeter: require('../../assets/products/pulse-oximeter.webp'),
 };
 
 const ID_MAP = {

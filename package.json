@@ -31,6 +31,7 @@
   },
   "scripts": {
     "start": "expo start",
+    "fonts": "node makeFonts.mjs",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
@@ -44,6 +45,7 @@
   "devDependencies": {
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
-    "playwright": "^1.66.1"
+    "playwright": "^1.66.1",
+    "subset-font": "^2.10.0"
   }
 }

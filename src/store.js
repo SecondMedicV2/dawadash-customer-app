@@ -13,6 +13,7 @@ import {
 } from './apiClient';
 import { DEMO_USER } from './localData';
 import { mergeIntoCart } from './prescriptionReading.mjs';
+import { clearStart, loadStart, saveStart } from './startCache.mjs';
 import {
   formatAreaLabel,
   isAtAddress,
@@ -105,9 +106,10 @@ export function AppProvider({ children, services = customerServices, api = custo
   const [subscriptions, setSubscriptions] = useState([]);
 
   // Live areas & dynamic location state (sources: 1. saved address -> 2. GPS -> 3. search place -> 4. /v2/areas)
-  const [areas, setAreas] = useState([]);
-  const [areasLoading, setAreasLoading] = useState(true);
-  const [selectedArea, setSelectedArea] = useState(null);
+  const [start] = useState(() => (demoMode ? null : loadStart()));
+  const [areas, setAreas] = useState(start?.areas || []);
+  const [areasLoading, setAreasLoading] = useState(!start);
+  const [selectedArea, setSelectedArea] = useState(start?.area || null);
   const [pickedPlace, setPickedPlace] = useState(null);
   const [coords, setCoords] = useState(null);
   const [gpsPlaceLabel, setGpsPlaceLabel] = useState('');
@@ -116,13 +118,18 @@ export function AppProvider({ children, services = customerServices, api = custo
   const [locationError, setLocationError] = useState(null);
   const [browseOverride, setBrowseOverride] = useState(null); // null | 'gps' | 'search' | 'area'
 
-  const [retailers, setRetailers] = useState([]);
-  const [selectedRetailerId, setSelectedRetailerId] = useState(null);
+  const [retailers, setRetailers] = useState(start?.retailers || []);
+  const [selectedRetailerId, setSelectedRetailerId] = useState(start?.retailerId || null);
   const [retailersLoading, setRetailersLoading] = useState(false);
   const [retailersError, setRetailersError] = useState(null);
+  // The place and the store whose answer has arrived: until then a list is loading, never "empty".
+  const [answeredPlace, setAnsweredPlace] = useState(null);
+  const [answeredStore, setAnsweredStore] = useState(null);
+  const nearbySeqRef = useRef(0);
+  const wholeCatalogRef = useRef(null);
 
-  const [medicines, setMedicines] = useState([]);
-  const [knownMedicines, setKnownMedicines] = useState({});
+  const [medicines, setMedicines] = useState(start?.items || []);
+  const [knownMedicines, setKnownMedicines] = useState(() => Object.fromEntries((start?.items || []).map((m) => [m.id, m])));
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogError, setCatalogError] = useState(null);
   const catalogRequestSeqRef = useRef(0);
@@ -150,14 +157,12 @@ export function AppProvider({ children, services = customerServices, api = custo
       setAreasLoading(false);
       return [];
     }
-    setAreasLoading(true);
     try {
       const res = await api.getAreas();
       const list = Array.isArray(res?.areas) ? res.areas : [];
       setAreas(list);
       setSelectedArea((prev) => {
-        if (prev && list.some((a) => a.name === prev.name && a.city === prev.city)) return prev;
-        return list[0] || null;
+        return (prev && list.find((a) => a.name === prev.name && a.city === prev.city)) || list[0] || null;
       });
       return list;
     } catch {
@@ -260,6 +265,7 @@ export function AppProvider({ children, services = customerServices, api = custo
 
   // Fetch nearby verified active pharmacies whenever active coordinates change
   const refreshNearbyRetailers = useCallback(async (locationQuery) => {
+    const seq = ++nearbySeqRef.current; // an answer for an earlier place must not replace this one
     if (!locationQuery || locationQuery.lat == null || locationQuery.lng == null) {
       setRetailers([]);
       setSelectedRetailerId(null);
@@ -270,6 +276,7 @@ export function AppProvider({ children, services = customerServices, api = custo
     setRetailersError(null);
     try {
       const res = await api.getNearbyRetailers(locationQuery);
+      if (seq !== nearbySeqRef.current) return;
       const list = res.retailers || res.stores || [];
       setRetailers(list);
       setSelectedRetailerId((prev) => {
@@ -277,11 +284,15 @@ export function AppProvider({ children, services = customerServices, api = custo
         return list[0]?.id || null;
       });
     } catch (err) {
+      if (seq !== nearbySeqRef.current) return;
       setRetailersError(err?.message || 'Unable to load nearby verified pharmacies.');
       setRetailers([]);
       setSelectedRetailerId(null);
     } finally {
-      setRetailersLoading(false);
+      if (seq === nearbySeqRef.current) {
+        setRetailersLoading(false);
+        setAnsweredPlace(locationQuery);
+      }
     }
   }, [api]);
 
@@ -385,6 +396,7 @@ export function AppProvider({ children, services = customerServices, api = custo
       if (seq !== catalogRequestSeqRef.current) return;
       setCatalogError(null);
       setMedicines(items);
+      if (!cleanQuery) wholeCatalogRef.current = { retailerId: selectedRetailerId, items };
       setKnownMedicines((prev) => {
         const next = { ...prev };
         for (const item of items) {
@@ -402,6 +414,7 @@ export function AppProvider({ children, services = customerServices, api = custo
     } finally {
       if (!quiet && seq === catalogRequestSeqRef.current) {
         setCatalogLoading(false);
+        setAnsweredStore(selectedRetailerId);
       }
     }
   }, [api, selectedRetailerId]);
@@ -409,6 +422,19 @@ export function AppProvider({ children, services = customerServices, api = custo
   useEffect(() => {
     void refreshCatalog();
   }, [refreshCatalog]);
+
+  const storesPending = retailersLoading || (effectiveLocationQuery ? answeredPlace !== effectiveLocationQuery : areasLoading);
+  const productsPending = catalogLoading || storesPending || Boolean(selectedRetailerId && answeredStore !== selectedRetailerId);
+
+  // Saved for the next visit only while shopping by area; with an address or GPS the next start waits for that place.
+  useEffect(() => {
+    if (demoMode || storesPending || productsPending) return;
+    const whole = wholeCatalogRef.current;
+    if (activeLocation.source !== 'area') clearStart();
+    else if (whole?.retailerId === selectedRetailerId && whole?.items.length) {
+      saveStart({ area: selectedArea, areas, retailers, retailerId: selectedRetailerId, items: whole.items });
+    }
+  }, [demoMode, storesPending, productsPending, activeLocation.source, selectedArea, areas, retailers, selectedRetailerId]);
 
   const selectLiveArea = useCallback((area) => {
     setLocationError(null);
@@ -766,8 +792,10 @@ export function AppProvider({ children, services = customerServices, api = custo
   const fetchOrderTracking = useCallback((orderId) => api.getOrderTracking(orderId), [api]);
 
   const markNotificationRead = useCallback(async (notifId) => {
-    await api.markNotificationRead(notifId);
-    setNotifications((prev) => prev.map((n) => (n.id === notifId ? { ...n, readAt: new Date().toISOString() } : n)));
+    // Shown as read at once, and as unread again if that could not be saved.
+    const mark = (readAt) => setNotifications((prev) => prev.map((n) => (n.id === notifId ? { ...n, readAt } : n)));
+    mark(new Date().toISOString());
+    await api.markNotificationRead(notifId).catch(() => mark(null));
   }, [api]);
 
   const submitOrderReview = useCallback(async (orderId, payload) => {
@@ -946,9 +974,15 @@ export function AppProvider({ children, services = customerServices, api = custo
   }, [api]);
 
   const removeRefillReminder = useCallback(async (reminderId) => {
-    await api.deleteRefillReminder(reminderId);
+    const removed = refillReminders.find((r) => r.id === reminderId);
     setRefillReminders((prev) => prev.filter((r) => r.id !== reminderId));
-  }, [api]);
+    try {
+      await api.deleteRefillReminder(reminderId);
+    } catch (err) {
+      if (removed) setRefillReminders((prev) => [...prev.filter((r) => r.id !== reminderId), removed]);
+      throw err;
+    }
+  }, [api, refillReminders]);
 
   const respondToSubstitution = useCallback(async (orderId, proposalId, decision) => {
     const res = await api.respondSubstitution(orderId, proposalId, decision);
@@ -1012,11 +1046,11 @@ export function AppProvider({ children, services = customerServices, api = custo
     retailers,
     selectedRetailer,
     selectRetailer,
-    retailersLoading,
+    retailersLoading: storesPending,
     retailersError,
     refreshNearbyRetailers,
     medicines,
-    catalogLoading,
+    catalogLoading: productsPending,
     catalogError,
     refreshCatalog,
     addresses,

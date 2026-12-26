@@ -51,6 +51,7 @@ export const en = {
   viewList: 'List',
   viewTiles: 'Tiles',
   productCount: 'Products: {count}',
+  loadingProducts: 'Loading products…',
   outOfStock: 'Out of stock',
   notOnlineYet: 'Not available online yet',
   lowStockLeft: 'Low stock: {count} left',
@@ -125,8 +126,8 @@ export const en = {
   removeReminder: 'Turn off reminder',
 
   // Labs (moved to Profile)
-  labsCardTitle: 'Lab tests (coming soon)',
-  labsCardSub: 'Diagnostic partners are onboarding — browse medicines in the meantime.',
+  labsCardTitle: 'Lab tests at home',
+  labsCardSub: 'Choose a test and book a home visit.',
 };
 
 export const hi = {
@@ -182,6 +183,7 @@ export const hi = {
   viewList: 'सूची',
   viewTiles: 'टाइल',
   productCount: 'उत्पाद: {count}',
+  loadingProducts: 'उत्पाद लोड हो रहे हैं…',
   outOfStock: 'स्टॉक समाप्त',
   notOnlineYet: 'अभी ऑनलाइन उपलब्ध नहीं',
   lowStockLeft: 'कम स्टॉक: {count} शेष',
@@ -256,6 +258,6 @@ export const hi = {
   removeReminder: 'रिमाइंडर बंद करें',
 
   // Labs
-  labsCardTitle: 'लैब टेस्ट (जल्द आ रहा है)',
-  labsCardSub: 'डायग्नोस्टिक पार्टनर जुड़ रहे हैं — तब तक दवाइयाँ देखें।',
+  labsCardTitle: 'घर पर लैब टेस्ट',
+  labsCardSub: 'टेस्ट चुनें और होम विज़िट बुक करें।',
 };

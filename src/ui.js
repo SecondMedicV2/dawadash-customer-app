@@ -1,6 +1,6 @@
 import React from 'react';
 import { Alert, Modal, Platform, Pressable, StyleSheet, Text as RNText, TextInput as RNTextInput, View } from 'react-native';
-import { MaterialCommunityIcons as MCI } from '@expo/vector-icons';
+import { Icons as MCI } from './fonts';
 import { BRAND, C, F, fontFor, shadow, shadow2 } from './theme';
 
 export const Icon = ({ name, size = 20, color = C.primary, style }) => <MCI name={name} size={size} color={color} style={style} />;

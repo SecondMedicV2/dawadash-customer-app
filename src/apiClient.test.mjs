@@ -83,3 +83,18 @@ test('normalizeUser preserves backend snake_case full_name over email fallback',
   assert.equal(fallback.name, 'wearepjsm@gmail.com');
   assert.equal(fallback.fullName, 'wearepjsm@gmail.com');
 });
+
+test('an answer that breaks off halfway is an error, never an empty answer', async () => {
+  let calls = 0;
+  const cutOff = async () => {
+    calls += 1;
+    return new Response(new ReadableStream({
+      pull(c) {
+        c.enqueue(new TextEncoder().encode('{"items":['));
+        c.error(new TypeError('network error'));
+      },
+    }), { status: 200 });
+  };
+  await assert.rejects(apiRequest('/v2/areas', { token: null }, cutOff));
+  assert.equal(calls, 2, 'a failed read is tried once more');
+});

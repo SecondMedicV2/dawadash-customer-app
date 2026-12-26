@@ -1,8 +1,8 @@
 import React, { useCallback } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { C } from '../theme';
-import { Badge, Btn, Icon, notify } from '../ui';
+import { Badge, Btn, Icon, notify, Text } from '../ui';
 import { useApp } from '../store';
 import { ProductThumb } from '../components/ProductThumb';
 import { inrPaise, needsPrescriptionUpload } from '../apiClient';

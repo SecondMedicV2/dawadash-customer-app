@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { BackHandler, Modal, Platform, Pressable, View } from 'react-native';
+import { BackHandler, Modal, Platform, Pressable, useWindowDimensions, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -12,10 +12,7 @@ import { demoModeEnabled } from './src/localData';
 import { localCustomerApi } from './src/localCustomerApi';
 import { onPushOpen, takeLaunchPush } from './src/push';
 import { useFonts } from 'expo-font';
-import { Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold } from '@expo-google-fonts/manrope';
-import {
-  PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold,
-} from '@expo-google-fonts/plus-jakarta-sans';
+import { FONTS } from './src/fonts';
 import { BRAND, C, F } from './src/theme';
 import { Btn, closeActiveModal, Icon, isModalOpen, ModalHost, showExitConfirmation, Text, TextInput } from './src/ui';
 import { LoginScreen, OtpScreen } from './src/screens/Auth';
@@ -36,10 +33,19 @@ const Tab = createBottomTabNavigator();
 
 import { linking } from './src/navigationConfig.mjs';
 
+// Screens fade in, unless the customer asked their phone for less motion.
+const calmMotion = Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+const slideIn = Platform.OS === 'web' && !calmMotion ? {
+  animationKeyframes: { from: { opacity: 0, transform: 'translateX(24px)' }, to: { opacity: 1, transform: 'none' } },
+  animationDuration: '200ms',
+  animationTimingFunction: 'cubic-bezier(0.2, 0, 0, 1)',
+} : undefined;
+
 // Primary tabs: Medicines, Labs, Cart, Orders, Profile.
 function Tabs() {
   const { count } = useApp();
   const { t } = useTranslation();
+  const { width } = useWindowDimensions();
   const icons = {
     Medicines: 'medical-bag',
     'Lab Tests': 'flask-outline',
@@ -58,10 +64,11 @@ function Tabs() {
     <Tab.Navigator
       backBehavior="history"
       screenOptions={({ route }) => ({
+        animation: calmMotion ? 'none' : 'fade',
         headerShown: false,
         tabBarActiveTintColor: C.primaryDark,
         tabBarInactiveTintColor: C.muted,
-        tabBarLabelStyle: { fontSize: 11, fontFamily: F.b7, marginTop: 1 },
+        tabBarLabelStyle: { fontSize: width < 360 ? 10 : 11, fontFamily: F.b7, marginTop: 1 },
         tabBarAccessibilityLabel: labels[route.name] || route.name,
         tabBarIcon: ({ color, focused }) => (
           <View style={{
@@ -197,10 +204,11 @@ function Root() {
       screenOptions={{
         ...hdr,
         animation: 'slide_from_right',
+        contentStyle: slideIn,
       }}
       initialRouteName="Main"
     >
-      <Stack.Screen name="Main" component={Tabs} options={{ headerShown: false }} />
+      <Stack.Screen name="Main" component={Tabs} options={{ headerShown: false, contentStyle: undefined }} />
       <Stack.Screen name="Scanner" component={ScannerScreen} options={{ title: t('screenUploadRx'), presentation: 'modal' }} />
       <Stack.Screen name="Refills" component={RefillsScreen} options={{ title: t('screenMyMedicines') }} />
       <Stack.Screen name="Labs" component={LabsScreen} options={{ title: 'Lab Tests' }} />
@@ -214,10 +222,18 @@ function Root() {
 
 export default function App() {
   const demoMode = demoModeEnabled();
-  const [fontsLoaded, fontError] = useFonts({
-    Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold,
-    PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold,
-  });
+  const [fontsLoaded, fontError] = useFonts(FONTS);
+  const [waitedForFonts, setWaitedForFonts] = useState(false);
+  const ready = fontsLoaded || Boolean(fontError) || waitedForFonts;
+  // A slow network must not keep the shop closed: after 3 seconds it opens with the phone's own font.
+  useEffect(() => {
+    const timer = setTimeout(() => setWaitedForFonts(true), 3000);
+    return () => clearTimeout(timer);
+  }, []);
+  // The grey outline in public/index.html stands in for the page until this first drawing is on screen.
+  useEffect(() => {
+    if (ready && typeof document !== 'undefined') document.getElementById('boot')?.remove();
+  }, [ready]);
 
   const navigationRef = useNavigationContainerRef();
 
@@ -300,7 +316,7 @@ export default function App() {
     };
   }, [navigationRef]);
 
-  if (!fontsLoaded && !fontError) return null;
+  if (!ready) return null;
 
   return (
     <SafeAreaProvider>

@@ -82,7 +82,10 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiRequest(path, { method = 'GET', body, token, headers = {} } = {}, fetchImpl = globalThis.fetch) {
+const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+/** `timeoutMs`: a request that hangs ends with a message, not an endless spinner. A failed read is tried once more. */
+export async function apiRequest(path, { method = 'GET', body, token, headers = {}, timeoutMs = 25_000 } = {}, fetchImpl = globalThis.fetch) {
   let sessionToken = token !== undefined ? token : loadStoredSession().token;
   if (token === undefined && !sessionToken) {
     sessionToken = await getSupabaseAccessToken();
@@ -92,13 +95,35 @@ export async function apiRequest(path, { method = 'GET', body, token, headers = 
   if (body !== undefined) reqHeaders['Content-Type'] = 'application/json';
   if (sessionToken) reqHeaders.Authorization = `Bearer ${sessionToken}`;
 
-  const res = await fetchImpl(`${getApiBaseUrl()}${path}`, {
-    method,
-    headers: reqHeaders,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+  const send = async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetchImpl(`${getApiBaseUrl()}${path}`, {
+        method,
+        headers: reqHeaders,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        signal: controller.signal,
+      });
+      const data = await res.json().catch((err) => {
+        // An answer cut off halfway is a failure, never an empty answer (it would look like an empty shop).
+        if (controller.signal.aborted || !(err instanceof SyntaxError)) throw err;
+        return {};
+      });
+      return { res, data };
+    } catch (err) {
+      if (controller.signal.aborted) throw new ApiError('This is taking too long. Check your internet and try again.', 0, 'TIMEOUT');
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  // Only reads: a change (an order, a payment) could have arrived even when its answer did not.
+  const { res, data } = await send().catch(async (err) => {
+    if (method !== 'GET' || err.code === 'TIMEOUT') throw err;
+    await pause(400);
+    return send();
   });
-
-  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const rawMsg = data.error || `Request failed (${res.status})`;
     const message = humanizeErrorMessage({ message: rawMsg, status: res.status });
@@ -212,7 +237,7 @@ export const customerApi = {
     return res.prescription;
   },
   readPrescription: async (prescriptionId, store) => {
-    const data = await apiRequest(`${apiPrefix}/prescriptions/${encodeURIComponent(prescriptionId)}/read`, { method: 'POST', body: { storeId: store.id } });
+    const data = await apiRequest(`${apiPrefix}/prescriptions/${encodeURIComponent(prescriptionId)}/read`, { method: 'POST', body: { storeId: store.id }, timeoutMs: 90_000 });
     const toMedicine = (item) => mapOfferToMedicine({ ...item, retailerId: store.id, retailerName: store.pharmacyName });
     return {
       ...data,

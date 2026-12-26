@@ -11,7 +11,7 @@ import { formatAreaLabel } from '../locationService.mjs';
 import { ANDROID_APP_DOWNLOAD_PATH, isWebOutsideAndroidApp } from '../appShell';
 import { AskPharmacistModal } from '../components/AskPharmacistModal';
 import { DemoBanner } from '../components/DemoBanner';
-import { OfflineBanner, SkeletonCard } from '../components/NetworkAndSkeleton';
+import { Bone, OfflineBanner, SkeletonCard, SkeletonTiles } from '../components/NetworkAndSkeleton';
 import { PrescriptionReadingBanner } from '../components/PrescriptionReadingBanner';
 import { ProductThumb } from '../components/ProductThumb';
 import { PRODUCT_TABS, productTab } from '../productKind.mjs';
@@ -54,6 +54,7 @@ export function Header() {
   const { t, language, setLanguage } = useTranslation();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const isGps = activeLocation?.source === 'gps';
 
   return (
@@ -62,7 +63,7 @@ export function Header() {
       <View style={{ flex: 1 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={{ fontSize: 22, fontWeight: '800', color: C.primaryDark }}>{BRAND.brand.name}</Text>
-          <View style={h.pill}><Text style={{ fontSize: 12, fontWeight: '800', color: C.deep }}>24x7</Text></View>
+          {width >= 360 ? <View style={h.pill}><Text style={{ fontSize: 12, fontWeight: '800', color: C.deep }}>24x7</Text></View> : null}
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
           <Icon name={isGps ? 'crosshairs-gps' : 'map-marker-outline'} size={14} color={C.primaryDark} />
@@ -564,7 +565,7 @@ export function CatalogScreen({ navigation }) {
             ) : null}
 
             {areasLoading ? (
-              <View style={{ marginBottom: 12 }}><ActivityIndicator size="small" color={C.primary} /></View>
+              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14, overflow: 'hidden' }}>{[128, 112, 144].map((w) => <Bone key={w} style={{ width: w, height: 35, borderRadius: 999 }} />)}</View>
             ) : areas.length > 0 ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 8 }} style={{ marginBottom: 14 }}>
                 {areas.map((area) => {
@@ -585,16 +586,16 @@ export function CatalogScreen({ navigation }) {
             {/* Nearby verified pharmacies */}
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
               <Text style={{ fontSize: 17, fontWeight: '800', flex: 1 }}>Verified pharmacies near you</Text>
-              {retailersLoading ? <ActivityIndicator size="small" color={C.primary} /> : (
-                <Text style={{ fontSize: 12, color: C.muted }}>{retailers.length} active store{retailers.length === 1 ? '' : 's'}</Text>
-              )}
+              <Text style={{ fontSize: 12, color: C.muted }}>{retailersLoading ? ' ' : `${retailers.length} active store${retailers.length === 1 ? '' : 's'}`}</Text>
             </View>
 
             {retailersError ? (
               <Card style={{ marginBottom: 14, backgroundColor: C.errBg, borderColor: C.err }}>
                 <Text style={{ fontSize: 12, color: C.errText }}>{retailersError}</Text>
               </Card>
-            ) : !retailersLoading && retailers.length === 0 ? (
+            ) : retailersLoading && retailers.length === 0 ? (
+              <View style={{ flexDirection: 'row', gap: 10, marginBottom: 14, overflow: 'hidden' }}>{[0, 1].map((i) => <Bone key={i} style={{ width: 230, height: 65, borderRadius: 16 }} />)}</View>
+            ) : retailers.length === 0 ? (
               <Card style={{ marginBottom: 14 }}>
                 <Text style={{ fontSize: 14, fontWeight: '700' }}>No verified pharmacy within 5 km</Text>
                 <Text style={{ fontSize: 12, color: C.text2, marginTop: 4 }}>
@@ -630,9 +631,8 @@ export function CatalogScreen({ navigation }) {
                 <Text style={{ fontSize: 18, fontWeight: '700' }} numberOfLines={1}>
                   {tab !== 'all' ? t(`shopTab_${tab}`) : selectedRetailer ? `${selectedRetailer.pharmacyName} Inventory` : 'Store Inventory'}
                 </Text>
-                <Text style={{ fontSize: 12, color: C.text2, marginTop: 2 }}>{t('productCount', { count: list.length })}</Text>
+                <Text style={{ fontSize: 12, color: C.text2, marginTop: 2 }}>{catalogLoading ? t('loadingProducts') : t('productCount', { count: list.length })}</Text>
               </View>
-              {catalogLoading ? <ActivityIndicator size="small" color={C.primary} /> : null}
               <View style={c.viewSwitch} accessibilityRole="radiogroup">
                 {[['tiles', 'view-grid-outline', 'viewTiles'], ['list', 'view-list-outline', 'viewList']].map(([key, icon, labelKey]) => {
                   const on = view === key;
@@ -652,9 +652,7 @@ export function CatalogScreen({ navigation }) {
           catalogLoading
             ? (
               <View style={{ paddingTop: 4 }}>
-                <SkeletonCard />
-                <SkeletonCard />
-                <SkeletonCard />
+                {[0, 1, 2].map((i) => (view === 'tiles' ? <SkeletonTiles key={i} perRow={perRow} /> : <SkeletonCard key={i} />))}
               </View>
             )
             : (

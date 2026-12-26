@@ -60,7 +60,7 @@ export function OrdersScreen({ navigation, route }) {
   } = useApp();
   const { t } = useTranslation();
   const [refreshing, setRefreshing] = useState(false);
-  const [loadingInitial, setLoadingInitial] = useState(false);
+  const [loadingInitial, setLoadingInitial] = useState(Boolean(user) && !orders.length);
   const { highlightOrderId, highlightProposalId } = route?.params || {};
   const unreadAlerts = (notifications || []).filter((n) => !n.readAt).slice(0, 3);
 
