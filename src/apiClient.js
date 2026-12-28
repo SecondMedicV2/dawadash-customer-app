@@ -285,7 +285,7 @@ export const customerApi = {
       body: { decision },
     }),
   getOrderChat: (orderId, { peek = false } = {}) =>
-    apiRequest(`${apiPrefix}/orders/${encodeURIComponent(orderId)}/messages${peek ? '?peek=1' : ''}`),
+    apiRequest(`${apiPrefix}/orders/${encodeURIComponent(orderId)}/messages${peek ? '?peek=1' : ''}`, peek ? { timeoutMs: 6_000 } : {}),
   sendOrderMessage: (orderId, text) =>
     apiRequest(`${apiPrefix}/orders/${encodeURIComponent(orderId)}/messages`, { method: 'POST', body: { text } }),
   listLabBookings: () => apiRequest(`${apiPrefix}/lab/bookings`),

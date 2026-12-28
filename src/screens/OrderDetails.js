@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Badge, Btn, Card, fulfillmentLabels, Icon, notify, SectionTitle, Stepper, T, Text, TextInput } from '../ui';
 import { useApp } from '../store';
@@ -475,10 +475,19 @@ export function OrderDetailsScreen({ navigation, route }) {
     setOrders((prev) => prev.map((o) => (o.id === next.id ? { ...o, ...next } : o)));
   }, [setOrders]);
 
+  const latestPeek = useRef(0);
+  const peekChat = useCallback((triesLeft = 3) => {
+    const mine = ++latestPeek.current; // an older, slower answer never replaces a newer one
+    fetchOrderChat(orderId, { peek: true })
+      .then((next) => { if (mine === latestPeek.current) setChat(next); })
+      .catch(() => { if (triesLeft > 0) setTimeout(() => { if (mine === latestPeek.current) peekChat(triesLeft - 1); }, 2000); });
+  }, [fetchOrderChat, orderId]);
+  useEffect(() => () => { latestPeek.current = -1; }, []);
+
   const load = useCallback(async () => {
     setRefreshing(true);
     try {
-      fetchOrderChat(orderId, { peek: true }).then(setChat).catch(() => undefined);
+      peekChat();
       show(await fetchOrder(orderId));
       setLoadError('');
     } catch (err) {
@@ -486,7 +495,7 @@ export function OrderDetailsScreen({ navigation, route }) {
     } finally {
       setRefreshing(false);
     }
-  }, [fetchOrder, fetchOrderChat, orderId, show]);
+  }, [fetchOrder, orderId, peekChat, show]);
 
   useEffect(() => {
     if (!user || !orderId) return undefined;
