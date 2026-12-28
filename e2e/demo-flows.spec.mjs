@@ -38,14 +38,9 @@ test('DawaDash demo flows: devices, lab booking/report, subscription, pharmacist
   await page.goto('/profile?demo=1', { waitUntil: 'networkidle' });
   await expect(page.getByText('Demo Patient')).toBeVisible();
 
-  await page.getByText('Ask a pharmacist').first().click({ force: true });
-  await page.getByPlaceholder('Ask about availability, composition, or how to take your order…').fill('Can I take this with food?');
-  await page.evaluate(() => {
-    const btns = Array.from(document.querySelectorAll('button, [role="button"]'));
-    const target = btns.find((b) => (b.textContent || '').includes('Send question'));
-    if (target) { target.click(); }
-  });
-  await page.waitForTimeout(500);
+  await page.getByRole('button', { name: /Ask a pharmacist/ }).click();
+  await expect(page.getByText('For emergencies call 112.')).toBeVisible();
+  await expect(page.getByText('Photo credits')).toHaveCount(0);
   await page.goto('/refills?demo=1', { waitUntil: 'networkidle' });
   const noSubs = await page.getByText('No active subscriptions yet.').isVisible();
   if (noSubs) {

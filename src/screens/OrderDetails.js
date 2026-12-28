@@ -5,14 +5,13 @@ import { useApp } from '../store';
 import { useTranslation } from '../i18n';
 import { inrPaise } from '../apiClient';
 import { C } from '../theme';
-import { AskPharmacistModal } from '../components/AskPharmacistModal';
+import { OrderChat } from '../components/OrderChat';
 import { SkeletonCard } from '../components/NetworkAndSkeleton';
 import { ProductThumb } from '../components/ProductThumb';
 import { callUrl, whatsappChatUrl } from '../prescriptionReading.mjs';
-import { cancelNote, canCancelOrder, headlineOf, milestoneTimes, showsOtp, stageOf, statusTone } from '../orderDetails.mjs';
+import { cancelNote, canCancelOrder, headlineOf, milestoneTimes, showsOtp, stageOf, statusTone, when } from '../orderDetails.mjs';
 import { formatBatchExpiry, formatCountdown, normalizeOrderStatus } from '../utils/trustHelpers.mjs';
 
-const when = (iso) => (iso ? new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
 
 function Milestone({ state, icon, title, sub, last }) {
   const done = state === 'done';
@@ -446,7 +445,7 @@ function ChangeOrderCard({ order, addresses, changeOrder, onChanged, onCancel, b
 export function OrderDetailsScreen({ navigation, route }) {
   const {
     user, orders, addresses, setOrders, fetchOrder, changeOrder, retryOrderPayment, cancelCustomerOrder, initiateRazorpayOrder,
-    fetchOrderTracking, submitOrderReview, submitOrderComplaint, respondToSubstitution, subscribeOrderStatus,
+    fetchOrderTracking, submitOrderReview, submitOrderComplaint, respondToSubstitution, subscribeOrderStatus, fetchOrderChat,
   } = useApp();
   const { t } = useTranslation();
   const orderId = route.params?.orderId;
@@ -456,7 +455,14 @@ export function OrderDetailsScreen({ navigation, route }) {
   const [loadError, setLoadError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [busyOrderId, setBusyOrderId] = useState(null);
-  const [askOpen, setAskOpen] = useState(false);
+  const [chat, setChat] = useState(null); // { open, unread }
+  const [chatOpen, setChatOpen] = useState(false);
+  const openChatParam = route.params?.openChat;
+  const [seenChatParam, setSeenChatParam] = useState(null);
+  if (openChatParam && openChatParam !== seenChatParam) { // a tapped notification opens the chat
+    setSeenChatParam(openChatParam);
+    setChatOpen(true);
+  }
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const [issueOpen, setIssueOpen] = useState(false);
@@ -472,6 +478,7 @@ export function OrderDetailsScreen({ navigation, route }) {
   const load = useCallback(async () => {
     setRefreshing(true);
     try {
+      fetchOrderChat(orderId, { peek: true }).then(setChat).catch(() => undefined);
       show(await fetchOrder(orderId));
       setLoadError('');
     } catch (err) {
@@ -479,7 +486,7 @@ export function OrderDetailsScreen({ navigation, route }) {
     } finally {
       setRefreshing(false);
     }
-  }, [fetchOrder, orderId, show]);
+  }, [fetchOrder, fetchOrderChat, orderId, show]);
 
   useEffect(() => {
     if (!user || !orderId) return undefined;
@@ -631,7 +638,7 @@ export function OrderDetailsScreen({ navigation, route }) {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {call ? <Btn small title="Call pharmacy" icon="phone" onPress={() => open(call, store.phone)} /> : null}
             {whatsapp ? <Btn small variant="secondary" title="WhatsApp" icon="whatsapp" onPress={() => open(whatsapp, store.phone)} /> : null}
-            <Btn small variant="secondary" title={t('askPharmacist')} icon="stethoscope" onPress={() => setAskOpen(true)} />
+            {chat?.open ? <Btn small variant={chat.unread ? 'primary' : 'secondary'} title={chat.unread ? `Chat (${chat.unread} new)` : 'Chat'} icon="message-text-outline" onPress={() => setChatOpen(true)} /> : null}
             {riderCall ? <Btn small variant="secondary" title="Call rider" icon="phone-in-talk" onPress={() => open(riderCall, order.rider.phone)} /> : null}
           </View>
         </Card>
@@ -817,7 +824,8 @@ export function OrderDetailsScreen({ navigation, route }) {
         </Card>
       )}
       </ScrollView>
-      <AskPharmacistModal visible={askOpen} onClose={() => setAskOpen(false)} orderId={order.id} storeId={order.storeId || order.retailerId || null} />
+      <OrderChat visible={chatOpen} order={order} storeName={store.pharmacyName} refreshKey={detail}
+        onClose={() => { setChatOpen(false); setChat((prev) => (prev ? { ...prev, unread: 0 } : prev)); }} />
     </View>
   );
 }

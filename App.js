@@ -239,6 +239,10 @@ export default function App() {
 
   const openOrdersFromPush = useCallback((data) => {
     if (!navigationRef.isReady()) return false;
+    if (data?.orderId && ['ORDER_MESSAGE', 'PHARMACIST_REPLY'].includes(data.eventType)) {
+      navigationRef.navigate('OrderDetails', { orderId: data.orderId, openChat: data.notificationId || Date.now() });
+      return true;
+    }
     if (data?.eventType === 'PHARMACIST_REPLY') {
       navigationRef.navigate('Main', { screen: 'Profile' });
       return true;

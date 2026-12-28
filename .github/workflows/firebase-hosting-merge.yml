@@ -48,6 +48,8 @@ jobs:
         env:
           EXPO_PUBLIC_SUPABASE_URL: https://iexbtqcwogyceaqhkpry.supabase.co
           EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_Dk-ZNKlsohGB_uR5pT5cQw_Vs9nRDCN
+      - name: Open apps move to the new release by themselves
+        run: node .github/scripts/prepare-pages.mjs web-dist
       - name: Smoke-check build output
         run: test -f web-dist/index.html && ls web-dist/_expo/static/js/web/*.js
       - uses: google-github-actions/auth@v2

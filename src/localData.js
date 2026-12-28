@@ -417,16 +417,6 @@ const demoBooking = {
   createdAt: new Date(Date.now() - 3 * 86400000).toISOString(),
 };
 
-const demoQuestion = {
-  id: 'q-demo-1',
-  itemName: 'Glycomet 500 SR',
-  questionText: 'Can I take this with food?',
-  replyText: 'Follow your prescription and consult the pharmacist for personalized guidance.',
-  status: 'ANSWERED',
-  createdAt: new Date(Date.now() - 86400000).toISOString(),
-  replyAt: new Date(Date.now() - 82800000).toISOString(),
-};
-
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
 }
@@ -435,7 +425,7 @@ export function defaultDemoState() {
   return {
     bookings: [clone(demoBooking)],
     orders: [clone(demoOrder)],
-    pharmacistQuestions: [clone(demoQuestion)],
+    chats: {},
     subscriptions: [],
     refillReminders: [],
     addresses: [clone(DEMO_ADDRESS)],
@@ -458,7 +448,7 @@ export function readDemoState() {
       ...parsed,
       bookings: parsed.bookings || [],
       orders: parsed.orders || [],
-      pharmacistQuestions: parsed.pharmacistQuestions || [],
+      chats: parsed.chats || {},
       subscriptions: parsed.subscriptions || [],
       refillReminders: parsed.refillReminders || [],
       addresses: parsed.addresses || [],

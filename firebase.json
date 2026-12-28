@@ -44,7 +44,7 @@
         ]
       },
       {
-        "source": "**/*.html",
+        "regex": "^/([^.]*|.*\\.html)$",
         "headers": [
           {
             "key": "Cache-Control",

@@ -108,14 +108,13 @@ export const en = {
 
   // Ask a Pharmacist
   pharmacistTitle: 'Ask a pharmacist',
-  pharmacistHoursOnline: 'Available while your selected pharmacy is online (until SM-ERP or the Retail app sets it offline).',
   pharmacistEmergency: 'For emergencies call 112.',
-  pharmacistPlaceholder: 'Ask about availability, composition, or how to take your order…',
-  pharmacistSend: 'Send question',
-  pharmacistNoAi: 'Answered by a licensed pharmacist — no automated medical advice.',
-  myQuestions: 'My questions',
-  noQuestionsYet: 'No questions yet.',
-  awaitingReply: 'Waiting for pharmacist reply',
+  pharmacistChatHint: 'After you place an order, you can chat with the pharmacy on the order page.',
+  pharmacistNoStore: 'Select a pharmacy to see its phone number.',
+  pharmacistNoPhone: 'This pharmacy has no phone number in the app yet.',
+  chatAboutOrder: 'Chat about order',
+  callPharmacy: 'Call pharmacy',
+  askPharmacistSub: 'Call, WhatsApp or chat about an order',
 
   // My Medicines / Refills
   refillsBannerTitle: 'My Medicines',
@@ -240,14 +239,13 @@ export const hi = {
 
   // Ask a Pharmacist
   pharmacistTitle: 'फार्मासिस्ट से पूछें',
-  pharmacistHoursOnline: 'जब आपकी चुनी हुई फ़ार्मेसी ऑनलाइन हो तब उपलब्ध (जब तक SM-ERP या रिटेल ऐप उसे ऑफ़लाइन न करे)।',
   pharmacistEmergency: 'आपात स्थिति में 112 पर कॉल करें।',
-  pharmacistPlaceholder: 'उपलब्धता, संरचना या ऑर्डर से जुड़ा सवाल पूछें…',
-  pharmacistSend: 'सवाल भेजें',
-  pharmacistNoAi: 'लाइसेंसधारी फार्मासिस्ट द्वारा उत्तर — कोई स्वचालित चिकित्सकीय सलाह नहीं।',
-  myQuestions: 'मेरे सवाल',
-  noQuestionsYet: 'अभी तक कोई सवाल नहीं।',
-  awaitingReply: 'फार्मासिस्ट के उत्तर की प्रतीक्षा है',
+  pharmacistChatHint: 'ऑर्डर करने के बाद आप ऑर्डर पेज पर फ़ार्मेसी से चैट कर सकते हैं।',
+  pharmacistNoStore: 'फ़ोन नंबर देखने के लिए फ़ार्मेसी चुनें।',
+  pharmacistNoPhone: 'इस फ़ार्मेसी का फ़ोन नंबर अभी ऐप में नहीं है।',
+  chatAboutOrder: 'ऑर्डर पर चैट करें',
+  callPharmacy: 'फ़ार्मेसी को कॉल करें',
+  askPharmacistSub: 'कॉल, WhatsApp या ऑर्डर पर चैट',
 
   // My Medicines / Refills
   refillsBannerTitle: 'मेरी दवाइयाँ',

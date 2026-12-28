@@ -86,7 +86,6 @@ export function AppProvider({ children, services = customerServices, api = custo
   }, []);
   const [addressPins, setAddressPins] = useState(loadPins);
   const [orders, setOrders] = useState([]);
-  const [pharmacistQuestions, setPharmacistQuestions] = useState([]);
   const [refillReminders, setRefillReminders] = useState([]);
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== 'undefined' && navigator.onLine === false,
@@ -644,8 +643,8 @@ export function AppProvider({ children, services = customerServices, api = custo
       });
     await refreshCustomerData();
     const createdId = res?.id || res?.address?.id;
-    if (createdId && pin) setAddressPin(createdId, pin);
-    if (createdId) {
+    if (createdId && pin !== undefined) setAddressPin(createdId, pin); // null forgets the old spot
+    if (createdId && (!existingId || payload.isDefault)) { // a plain edit does not switch the delivery address
       setSelectedAddressIdState(createdId);
       setBrowseOverride(null);
     }
@@ -654,8 +653,9 @@ export function AppProvider({ children, services = customerServices, api = custo
 
   const removeAddress = useCallback(async (id) => {
     await api.deleteAddress(id);
+    setAddressPin(id, null);
     await refreshCustomerData();
-  }, [api, refreshCustomerData]);
+  }, [api, refreshCustomerData, setAddressPin]);
 
   // Prescriptions & Orders
   const uploadPrescriptionFile = useCallback((input, orderId) => api.uploadPrescription({
@@ -944,21 +944,9 @@ export function AppProvider({ children, services = customerServices, api = custo
     };
   }, [userId, labBookingOpen, loadLabBookings]);
 
-  const loadPharmacistQuestions = useCallback(async () => {
-    if (!api?.listPharmacistQuestions) return [];
-    const res = await api.listPharmacistQuestions().catch(() => ({ questions: [] }));
-    const list = res.questions || [];
-    setPharmacistQuestions(list);
-    return list;
-  }, [api]);
-
-  const askPharmacist = useCallback(async (payload) => {
-    const res = await api.askPharmacist(payload);
-    if (res?.question) {
-      setPharmacistQuestions((prev) => [res.question, ...prev]);
-    }
-    return res?.question || null;
-  }, [api]);
+  // The chat of one order. peek: only whether it is open and how many messages are new.
+  const fetchOrderChat = useCallback((orderId, options) => api.getOrderChat(orderId, options), [api]);
+  const sendOrderMessage = useCallback((orderId, text) => api.sendOrderMessage(orderId, text), [api]);
 
   const loadRefillReminders = useCallback(async () => {
     if (!api?.listRefillReminders) return [];
@@ -1014,9 +1002,8 @@ export function AppProvider({ children, services = customerServices, api = custo
     setPrescription,
     orders,
     setOrders,
-    pharmacistQuestions,
-    loadPharmacistQuestions,
-    askPharmacist,
+    fetchOrderChat,
+    sendOrderMessage,
     refillReminders,
     loadRefillReminders,
     saveRefillReminder,

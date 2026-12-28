@@ -1,6 +1,8 @@
 // What an order's status means for the customer: its stage, headline, step times and which actions are open.
 import { normalizeOrderStatus } from './utils/trustHelpers.mjs';
 
+export const when = (iso) => (iso ? new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
+
 export function stageOf(order) {
   const status = normalizeOrderStatus(order.status);
   if (['rejected', 'cancelled', 'payment_failed', 'delivery_failed', 'refund_pending', 'refunded', 'returned', 'returning_to_store'].includes(status)) return -1;

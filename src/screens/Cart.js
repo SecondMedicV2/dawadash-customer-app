@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { BRAND, C } from '../theme';
-import { Badge, Btn, Card, Footer, FulfillmentChoice, Icon, notify, SectionTitle, Stepper, T, Text, TextInput } from '../ui';
+import { Badge, Btn, Card, Footer, FulfillmentChoice, Icon, notify, SectionTitle, Stepper, T, Text } from '../ui';
 import { useApp } from '../store';
 import { useTranslation } from '../i18n';
 import { useRequireLogin } from '../useRequireLogin';
 import { inrPaise, needsPrescriptionUpload } from '../apiClient';
 import { Header } from './Catalog';
+import { AddressForm } from '../components/AddressForm';
 import { AskPharmacistModal } from '../components/AskPharmacistModal';
 import { ProductThumb } from '../components/ProductThumb';
 import { OfflineBanner } from '../components/NetworkAndSkeleton';
@@ -97,15 +98,7 @@ export function CartScreen({ navigation }) {
   const [quote, setQuote] = useState(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState('');
-  const [showAddAddress, setShowAddAddress] = useState(false);
-  const [newLabel, setNewLabel] = useState('Home');
-  const [newLine, setNewLine] = useState('');
-  const [newLocality, setNewLocality] = useState(a.activeLocation?.area || '');
-  const [newCity, setNewCity] = useState(a.activeLocation?.city || '');
-  const [newPincode, setNewPincode] = useState('');
-  const [pinnedCoords, setPinnedCoords] = useState(null);
-  const [pinnedPlaceLabel, setPinnedPlaceLabel] = useState('');
-  const [savingAddr, setSavingAddr] = useState(false);
+  const [addrForm, setAddrForm] = useState(null); // null | 'new' | the id of the address being edited
   const requireLogin = useRequireLogin();
 
   const hasRx = a.lines.some(needsPrescriptionUpload);
@@ -114,6 +107,9 @@ export function CartScreen({ navigation }) {
   const [pinError, setPinError] = useState('');
   const pin = a.addressPins[a.selectedAddressId] || null;
   useEffect(() => { setAskPin(false); setPinError(''); }, [a.selectedAddressId, fulfillmentMode]);
+  // An edited address keeps its id, but its delivery fee and reach can change.
+  const chosenAddress = a.addresses.find((x) => x.id === a.selectedAddressId);
+  const addressKey = chosenAddress ? [chosenAddress.id, chosenAddress.addressLine, chosenAddress.locality, chosenAddress.city, chosenAddress.pincode, chosenAddress.latitude, chosenAddress.longitude].join('|') : '';
   const itemsSignature = useMemo(
     () => JSON.stringify(a.lines.map((l) => `${l.id}:${l.qty}`)),
     [a.lines],
@@ -121,7 +117,7 @@ export function CartScreen({ navigation }) {
   const idempotencyKey = useMemo(
     () => `ord-${a.selectedRetailer?.id || 'store'}-${fulfillmentMode}-${a.selectedAddressId || 'addr'}-${itemsSignature.length}-${Date.now()}`,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [a.selectedRetailer?.id, fulfillmentMode, a.selectedAddressId, itemsSignature],
+    [a.selectedRetailer?.id, fulfillmentMode, addressKey, itemsSignature],
   );
 
   // Re-validate quote with centralized backend whenever signed-in checkout details change
@@ -144,59 +140,7 @@ export function CartScreen({ navigation }) {
       .catch((err) => { if (active) { setQuote(null); setQuoteError(err?.message || 'Unable to compute server quote.'); } })
       .finally(() => { if (active) setQuoteLoading(false); });
     return () => { active = false; };
-  }, [a.user, a.selectedRetailer, a.selectedAddressId, fulfillmentMode, itemsSignature, a.fetchQuote, a.lines]);
-
-  const handlePinAddress = async () => {
-    try {
-      const gps = await a.requestGpsLocation();
-      if (gps) {
-        const label = gps.place?.label || 'Your current location';
-        setPinnedCoords({ lat: gps.lat, lng: gps.lng });
-        setPinnedPlaceLabel(label);
-        if (!newLocality.trim() && gps.place?.area) setNewLocality(gps.place.area);
-        if (!newCity.trim() && gps.place?.city) setNewCity(gps.place.city);
-        if (!newPincode.trim() && gps.place?.pincode) setNewPincode(gps.place.pincode);
-      }
-    } catch (err) {
-      notify('Location error', err?.message || 'Could not acquire GPS.');
-    }
-  };
-
-  const handleSaveNewAddress = async () => {
-    const cleanLine = newLine.trim();
-    const cleanLocality = newLocality.trim();
-    const cleanCity = newCity.trim();
-    const cleanPin = newPincode.trim();
-    if (cleanLine.length < 4 || !cleanLocality || !cleanCity || !/^\d{6}$/.test(cleanPin)) {
-      notify('Incomplete address', 'Enter full address, area, city, and a valid 6-digit pin code.');
-      return;
-    }
-    const areaLat = a.pickedPlace?.lat ?? a.selectedArea?.lat ?? a.areas?.[0]?.lat ?? null;
-    const areaLng = a.pickedPlace?.lng ?? a.selectedArea?.lng ?? a.areas?.[0]?.lng ?? null;
-    setSavingAddr(true);
-    try {
-      await a.saveAddress({
-        label: newLabel.trim() || 'Home',
-        addressLine: cleanLine,
-        locality: cleanLocality,
-        city: cleanCity,
-        pincode: cleanPin,
-        latitude: pinnedCoords?.lat ?? a.coords?.lat ?? areaLat,
-        longitude: pinnedCoords?.lng ?? a.coords?.lng ?? areaLng,
-        isDefault: a.addresses.length === 0,
-        pin: pinnedCoords,
-      });
-      setNewLine('');
-      setNewPincode('');
-      setPinnedCoords(null);
-      setPinnedPlaceLabel('');
-      setShowAddAddress(false);
-    } catch (err) {
-      notify('Address error', err?.message || 'Could not save address.');
-    } finally {
-      setSavingAddr(false);
-    }
-  };
+  }, [a.user, a.selectedRetailer, a.selectedAddressId, addressKey, fulfillmentMode, itemsSignature, a.fetchQuote, a.lines]);
 
   const pinHere = async () => {
     setPinning(true);
@@ -227,7 +171,7 @@ export function CartScreen({ navigation }) {
     }
     if (fulfillmentMode === 'store_delivery' && !a.selectedAddressId) {
       notify('Delivery address required', 'Select or add a delivery address first.');
-      setShowAddAddress(true);
+      setAddrForm('new');
       return;
     }
     const orderItems = a.lines
@@ -457,8 +401,8 @@ export function CartScreen({ navigation }) {
           <Card>
             <SectionTitle icon="map-marker-outline" title="Delivery address"
               right={a.user ? (
-                <Pressable onPress={() => setShowAddAddress((v) => !v)}>
-                  <Text style={{ fontSize: 12, fontWeight: '700', color: C.primaryDark }}>{showAddAddress ? 'Cancel' : '+ Add new'}</Text>
+                <Pressable accessibilityRole="button" onPress={() => setAddrForm((v) => (v === 'new' ? null : 'new'))}>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: C.primaryDark }}>{addrForm === 'new' ? 'Cancel' : '+ Add new'}</Text>
                 </Pressable>
               ) : null}
             />
@@ -467,6 +411,7 @@ export function CartScreen({ navigation }) {
             ) : (
               <>
                 {a.addresses.map((addr) => {
+                  if (addrForm === addr.id) return <AddressForm key={addr.id} address={addr} onDone={() => setAddrForm(null)} onCancel={() => setAddrForm(null)} />;
                   const selected = a.selectedAddressId === addr.id;
                   return (
                     <Pressable key={addr.id} onPress={() => a.setSelectedAddressId(addr.id)}
@@ -476,6 +421,9 @@ export function CartScreen({ navigation }) {
                         <Text style={{ fontSize: 13, fontWeight: '700' }}>{addr.label} · {addr.locality}</Text>
                         <Text style={{ fontSize: 12, color: C.text2 }}>{addr.addressLine}, {addr.city} - {addr.pincode}</Text>
                       </View>
+                      <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${addr.label}`} hitSlop={8} onPress={() => setAddrForm(addr.id)} style={{ padding: 8 }}>
+                        <Icon name="pencil-outline" size={18} color={C.primaryDark} />
+                      </Pressable>
                     </Pressable>
                   );
                 })}
@@ -489,25 +437,10 @@ export function CartScreen({ navigation }) {
                   </View>
                 ) : null}
                 {pinError && !askPin ? <Text style={{ fontSize: 12, color: C.errText }}>{pinError}</Text> : null}
-                {!a.addresses.length && !showAddAddress && (
+                {!a.addresses.length && !addrForm && (
                   <Text style={{ fontSize: 12, color: C.warnText }}>No saved address yet. Tap "+ Add new" above.</Text>
                 )}
-                {showAddAddress && (
-                  <View style={{ gap: 8, marginTop: 10, padding: 12, borderRadius: 14, backgroundColor: C.highlight }}>
-                    <TextInput value={newLabel} onChangeText={setNewLabel} placeholder="Label (e.g. Home, Office)" style={s.addrInput} placeholderTextColor={C.muted} />
-                    <TextInput value={newLine} onChangeText={setNewLine} placeholder="Flat / House No., Street / Landmark" style={s.addrInput} placeholderTextColor={C.muted} />
-                    <TextInput value={newLocality} onChangeText={setNewLocality} placeholder="Area / Locality" style={s.addrInput} placeholderTextColor={C.muted} />
-                    <TextInput value={newCity} onChangeText={setNewCity} placeholder="City" style={s.addrInput} placeholderTextColor={C.muted} />
-                    <TextInput value={newPincode} onChangeText={(t) => setNewPincode(t.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit pin code" keyboardType="number-pad" style={s.addrInput} placeholderTextColor={C.muted} />
-                    <Pressable onPress={handlePinAddress} style={[s.locChip, { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' }]}>
-                      <Icon name={pinnedCoords ? 'crosshairs-gps' : 'map-marker-radius-outline'} size={14} color={C.primaryDark} />
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: C.primaryDark }}>
-                        {pinnedCoords ? `Pinned: ${pinnedPlaceLabel || 'Current location'}` : 'Pin delivery location (GPS)'}
-                      </Text>
-                    </Pressable>
-                    <Btn small title={savingAddr ? 'Saving…' : 'Save address'} disabled={savingAddr} onPress={handleSaveNewAddress} />
-                  </View>
-                )}
+                {addrForm === 'new' && <AddressForm onDone={() => setAddrForm(null)} onCancel={() => setAddrForm(null)} />}
               </>
             )}
           </Card>
@@ -573,7 +506,6 @@ export function CartScreen({ navigation }) {
       <AskPharmacistModal
         visible={pharmOpen}
         onClose={() => setPharmOpen(false)}
-        storeId={a.selectedRetailer?.id || null}
       />
     </View>
   );
@@ -600,6 +532,4 @@ const s = StyleSheet.create({
   emptyIc: { width: 88, height: 88, borderRadius: 44, backgroundColor: C.mint, alignItems: 'center', justifyContent: 'center' },
   addrCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: C.border, marginBottom: 8 },
   addrCardOn: { backgroundColor: C.teal50, borderColor: C.primaryDark },
-  addrInput: { backgroundColor: C.white, borderRadius: 10, borderWidth: 1, borderColor: C.border, paddingHorizontal: 12, height: 42, fontSize: 13 },
-  locChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: C.white, borderWidth: 1, borderColor: C.border },
 });

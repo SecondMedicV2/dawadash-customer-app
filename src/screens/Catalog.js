@@ -720,9 +720,7 @@ export function CatalogScreen({ navigation }) {
       <AskPharmacistModal
         visible={pharmOpen}
         onClose={() => setPharmOpen(false)}
-        itemId={pharmItem?.itemId || pharmItem?.id || null}
         itemName={pharmItem?.name || null}
-        storeId={selectedRetailer?.id || null}
       />
     </View>
   );

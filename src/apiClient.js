@@ -284,10 +284,10 @@ export const customerApi = {
       method: 'POST',
       body: { decision },
     }),
-  askPharmacist: (payload) =>
-    apiRequest(`${apiPrefix}/pharmacist/questions`, { method: 'POST', body: payload }),
-  listPharmacistQuestions: () =>
-    apiRequest(`${apiPrefix}/pharmacist/questions`),
+  getOrderChat: (orderId, { peek = false } = {}) =>
+    apiRequest(`${apiPrefix}/orders/${encodeURIComponent(orderId)}/messages${peek ? '?peek=1' : ''}`),
+  sendOrderMessage: (orderId, text) =>
+    apiRequest(`${apiPrefix}/orders/${encodeURIComponent(orderId)}/messages`, { method: 'POST', body: { text } }),
   listLabBookings: () => apiRequest(`${apiPrefix}/lab/bookings`),
   createLabBooking: (payload) => apiRequest(`${apiPrefix}/lab/bookings`, { method: 'POST', body: payload }),
   /** action: 'reschedule' ({ slotStart }) or 'cancel' ({ reason }) */

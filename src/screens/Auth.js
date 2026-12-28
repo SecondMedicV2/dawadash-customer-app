@@ -30,6 +30,7 @@ export function LoginScreen({ navigation, route }) {
   const validSignupPhone = cleanPhone.length === 10;
 
   const submitEmailAuth = async () => {
+    if (busy) return; // Enter can be pressed twice
     if (!validEmail) {
       setErrorMsg('Enter a valid email address.');
       return;
@@ -150,6 +151,7 @@ export function LoginScreen({ navigation, route }) {
           <TextInput
             value={email}
             onChangeText={setEmail}
+            onSubmitEditing={() => { void submitEmailAuth(); }}
             placeholder="you@example.com"
             keyboardType="email-address"
             autoCapitalize="none"
@@ -164,6 +166,7 @@ export function LoginScreen({ navigation, route }) {
           <TextInput
             value={password}
             onChangeText={setPassword}
+            onSubmitEditing={() => { void submitEmailAuth(); }}
             placeholder="Minimum 6 characters"
             secureTextEntry
             autoCapitalize="none"

@@ -97,16 +97,18 @@ export const localCustomerApi = {
   async updateAddress(id, payload) {
     let updated = null;
     updateDemoState((draft) => {
-      updated = draft.addresses.map((item) => (item.id === id ? { ...item, ...payload } : item));
-      if (payload?.isDefault) updated.forEach((item) => { item.isDefault = item.id === id; });
+      draft.addresses = draft.addresses.map((item) => (item.id === id ? { ...item, ...payload } : item));
+      if (payload?.isDefault) draft.addresses.forEach((item) => { item.isDefault = item.id === id; });
+      updated = draft.addresses.find((item) => item.id === id);
     });
     return { address: updated };
   },
 
   async deleteAddress(id) {
     updateDemoState((draft) => {
+      if (draft.addresses.length <= 1) throw new Error('Keep at least one delivery address. You can edit this one.');
       draft.addresses = draft.addresses.filter((item) => item.id !== id);
-      if (draft.addresses[0]) draft.addresses[0].isDefault = true;
+      if (!draft.addresses.some((item) => item.isDefault)) draft.addresses[0].isDefault = true;
     });
     return {};
   },
@@ -197,24 +199,20 @@ export const localCustomerApi = {
     return {};
   },
 
-  async listPharmacistQuestions() {
-    return { questions: updateDemoState((draft) => undefined).pharmacistQuestions };
+  async getOrderChat(orderId, { peek = false } = {}) {
+    const state = updateDemoState((draft) => undefined);
+    const order = state.orders.find((o) => o.id === orderId);
+    const open = Boolean(order) && !['DELIVERED', 'COMPLETED', 'CANCELLED'].includes(String(order.status).toUpperCase());
+    return { open, unread: 0, ...(peek ? {} : { messages: open ? state.chats[orderId] || [] : [] }) };
   },
 
-  async askPharmacist(payload = {}) {
-    const question = {
-      id: uid('q'),
-      itemName: payload.itemName || 'General question',
-      questionText: payload.questionText || '',
-      replyText: 'Thank you for reaching out. Your question has been reviewed by the pharmacist on duty. Please follow your prescription and contact the pharmacy for personalized guidance.',
-      status: 'ANSWERED',
-      createdAt: new Date().toISOString(),
-      replyAt: new Date().toISOString(),
-    };
+  async sendOrderMessage(orderId, text) {
+    const message = (sender, body) => ({ id: uid('msg'), sender, body, createdAt: new Date().toISOString(), readAt: new Date().toISOString() });
+    const mine = message('CUSTOMER', text);
     updateDemoState((draft) => {
-      draft.pharmacistQuestions = [question, ...draft.pharmacistQuestions];
+      draft.chats[orderId] = [...(draft.chats[orderId] || []), mine, message('STORE', 'Demo reply: the pharmacist answers you here.')];
     });
-    return { question };
+    return { message: mine };
   },
 
   async listRefillReminders() {
