@@ -50,8 +50,7 @@ export function ProductDetailsScreen({ route }) {
 
       <View style={s.imageCard}>
         <ProductThumb item={item} size={140} iconSize={48} style={s.thumb} />
-        {item.prescriptionRequired && <Badge text={needsPrescriptionUpload(item) ? 'Rx required' : 'Pharmacist checks'} tone={needsPrescriptionUpload(item) ? 'err' : 'warn'} icon="alert-circle-outline" style={s.rxBadge} />}
-        {off > 0 && mrp && <View style={s.offChip}><Text style={s.offText}>{off}% OFF</Text></View>}
+        {item.prescriptionRequired && <Badge text={needsPrescriptionUpload(item) ? 'Rx required' : 'Pharmacist checks'} tone={needsPrescriptionUpload(item) ? 'err' : 'warn'} icon="alert-circle-outline" />}
       </View>
 
       <View style={s.priceRow}>
@@ -107,8 +106,6 @@ const s = StyleSheet.create({
   title: { flex: 1, fontSize: 20, fontWeight: '800', color: C.text },
   imageCard: { alignItems: 'center', gap: 8, marginBottom: 12 },
   thumb: { width: 140, height: 140, borderRadius: 18 },
-  rxBadge: { position: 'absolute', top: 8, right: 8, zIndex: 2 },
-  offChip: { position: 'absolute', bottom: 6, left: 6, zIndex: 2 },
   priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginBottom: 4 },
   price: { fontSize: 26, fontWeight: '800', color: C.primaryDark },
   mrp: { fontSize: 14, color: C.muted, textDecorationLine: 'line-through' },
