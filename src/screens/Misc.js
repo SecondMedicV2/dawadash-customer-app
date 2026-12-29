@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
-import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { BRAND, C, shadow2 } from '../theme';
 import { Btn, Card, Icon, notify, SectionTitle, T, Text } from '../ui';
@@ -10,10 +9,12 @@ import { LiveCamera } from '../components/LiveCamera';
 import { PrescriptionResult } from '../components/PrescriptionResult';
 import { useRequireLogin } from '../useRequireLogin';
 import { compressPrescriptionPhoto, removeTemporaryPhoto } from '../prescriptionPhoto';
+import { openPhoneCamera } from '../phoneCamera';
+import { warmPhotoWorker } from '../photoWorker';
 
 const PDF_MAX_BYTES = 10 * 1024 * 1024;
 
-const BUSY_TEXT = { uploading: 'SENDING…' };
+const BUSY_TEXT = { uploading: 'PHOTO TAKEN. SENDING…' };
 
 const Corner = ({ style }) => <View style={[s.corner, style]} />;
 
@@ -45,7 +46,6 @@ export function ScannerScreen({ navigation, route }) {
       }
       const prepare = async () => {
         if (source === 'pdf') return { file: asset.file, uri: asset.uri, mimeType: asset.mimeType };
-        await new Promise((done) => { setTimeout(done, 60); }); // first show that it is attached: this keeps the phone busy
         const file = await compressPrescriptionPhoto(asset);
         removeTemporaryPhoto(asset.uri);
         return { file, mimeType: 'image/jpeg' };
@@ -60,6 +60,7 @@ export function ScannerScreen({ navigation, route }) {
       attachPrescription({ source, prepare });
       setShowSaved(true);
     } catch {
+      camera.current?.resume?.();
       notify('Prescription not attached', 'Please try again.');
     } finally {
       setBusy(null);
@@ -69,17 +70,14 @@ export function ScannerScreen({ navigation, route }) {
   const takePhoto = () => select('camera', async () => {
     if (live) return { assets: [await camera.current.capture()] };
     // No live picture (refused, no camera, older app): the phone's own camera.
-    const permission = await ImagePicker.requestCameraPermissionsAsync();
-    if (!permission.granted) {
-      notify('Camera permission needed', 'Allow camera access or choose a PDF.');
-      return { canceled: true };
-    }
-    return ImagePicker.launchCameraAsync({ mediaTypes: ['images'], allowsEditing: false });
+    return openPhoneCamera(() => notify('Camera permission needed', 'Allow camera access or choose a PDF.'));
   });
 
   const choosePdf = () => select('pdf', () =>
     DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: false })
   );
+
+  useEffect(() => { warmPhotoWorker(); }, []);
 
   useEffect(() => {
     if (reading && focused) acceptPrescriptionReading();

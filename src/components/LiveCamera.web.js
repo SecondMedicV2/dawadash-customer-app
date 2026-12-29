@@ -9,7 +9,8 @@ const CONSTRAINTS = {
 /**
  * The back camera, live, filling its parent. onLive(true) once a picture is on screen; onLive(false) when there is no
  * camera, it was refused, or it stopped. The camera is off whenever this is unmounted or the page is in the background.
- * ref.capture() returns what is visible in the frame as { uri, width, height }.
+ * ref.capture() freezes the picture and returns what is visible in the frame as { photo }, without making a file of it:
+ * on a slow phone that takes seconds, and the customer must not wait for it.
  */
 export function LiveCamera({ ref, onLive }) {
   const video = useRef(null);
@@ -55,14 +56,15 @@ export function LiveCamera({ ref, onLive }) {
     async capture() {
       const el = video.current;
       const crop = visibleCrop(el.videoWidth, el.videoHeight, el.clientWidth, el.clientHeight);
-      const canvas = document.createElement('canvas');
-      canvas.width = crop.width;
-      canvas.height = crop.height;
-      canvas.getContext('2d').drawImage(el, crop.x, crop.y, crop.width, crop.height, 0, 0, crop.width, crop.height);
-      const blob = await new Promise((resolve) => { canvas.toBlob(resolve, 'image/jpeg', 0.95); });
-      if (!blob) throw new Error('The camera gave no picture.');
-      return { uri: URL.createObjectURL(blob), width: crop.width, height: crop.height, mimeType: 'image/jpeg' };
+      el.pause();
+      try {
+        return { photo: await createImageBitmap(el, crop.x, crop.y, crop.width, crop.height) };
+      } catch (error) {
+        el.play().catch(() => undefined);
+        throw error;
+      }
     },
+    resume() { video.current?.play().catch(() => undefined); },
   }), []);
 
   return (
