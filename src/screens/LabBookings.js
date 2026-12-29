@@ -5,6 +5,8 @@ import { useApp } from '../store';
 import { inrPaise } from '../apiClient';
 import { isAtAddress } from '../locationService.mjs';
 import { bookingBadge, bookingProblem, bookingSteps, canChangeBooking, isNearLucknow, slotText, visitDays } from '../labBooking.mjs';
+import { labKind } from '../labKind.mjs';
+import { Drawing } from '../components/Drawing';
 import { C } from '../theme';
 
 const GENDERS = [['FEMALE', 'Female'], ['MALE', 'Male'], ['OTHER', 'Other']];
@@ -245,7 +247,12 @@ export function LabBookingCard({ booking: b }) {
         <Text style={{ flex: 1, fontSize: 12, color: C.text2 }}>{b.bookingNumber}</Text>
         <Badge text={badge.text} tone={badge.tone} />
       </View>
-      <Text style={{ fontSize: 16, fontWeight: '800' }}>{b.items.map((i) => i.name).join(', ')}</Text>
+      {b.items.map((i) => (
+        <View key={i.id} style={[s.row, { alignItems: 'center' }]}>
+          <Drawing name={labKind({ name: i.name, kind: String(i.id).startsWith('tc-p') ? 'package' : 'test' })} size={32} />
+          <Text style={{ flex: 1, fontSize: 16, fontWeight: '800' }}>{i.name}</Text>
+        </View>
+      ))}
       <Text style={s.hint}>{slotText(b.slotStart)} · {b.patient.name}</Text>
       <Text style={s.hint}>{b.addressLine}, {b.pincode}</Text>
       {closed && !!b.closeReason && <Text style={s.hint}>Reason: {b.closeReason}</Text>}

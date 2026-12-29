@@ -680,7 +680,7 @@ export function OrderDetailsScreen({ navigation, route }) {
             const batch = gone ? null : formatBatchExpiry(line.batchNumber, line.expiryDate);
             return (
               <View key={line.id || index} style={[s.item, { gap: 10 }, gone && { opacity: 0.6 }]}>
-                <ProductThumb item={line} size={44} iconSize={20} />
+                <ProductThumb item={line} size={44} />
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 14, fontWeight: '600' }}>{line.medicineName || line.name}</Text>
                   <Text style={{ fontSize: 12, color: C.text2 }}>

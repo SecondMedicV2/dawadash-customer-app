@@ -77,6 +77,7 @@ function toItem([kind, id, raw, price, mrp, hours, fasting, sample, count, profi
     mrp,
     percentOff: mrp > price ? Math.round((1 - price / mrp) * 100) : 0,
     reportTime: hours >= 72 ? `${Math.ceil(hours / 24)} days` : `${hours} hours`,
+    reportHours: hours,
     fasting: fasting === 1,
     sample: sample.replace('Ecg', 'ECG').replace('Mer', 'Medical check').split(',').join(' and ').replace('and Urine', 'and urine').replace('and Throat', 'and throat'),
     homeCollection: sample.split(',').every((s) => s === 'Blood' || s === 'Urine'),

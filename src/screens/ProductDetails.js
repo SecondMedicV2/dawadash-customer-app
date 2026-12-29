@@ -49,7 +49,7 @@ export function ProductDetailsScreen({ route }) {
       </View>
 
       <View style={s.imageCard}>
-        <ProductThumb item={item} size={140} iconSize={48} style={s.thumb} />
+        <ProductThumb item={item} size={140} style={s.thumb} />
         {item.prescriptionRequired && <Badge text={needsPrescriptionUpload(item) ? 'Rx required' : 'Pharmacist checks'} tone={needsPrescriptionUpload(item) ? 'err' : 'warn'} icon="alert-circle-outline" />}
       </View>
 

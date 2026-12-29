@@ -343,7 +343,7 @@ export function CartScreen({ navigation }) {
           <View style={{ gap: 10 }}>
             {a.lines.map((line) => (
               <View key={line.id} style={s.line}>
-                <ProductThumb item={line} size={48} iconSize={20} iconColor={C.primaryDark} style={s.lineIc} />
+                <ProductThumb item={line} size={48} style={s.lineIc} />
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 12, color: C.muted, fontWeight: '700', letterSpacing: 0.3 }} numberOfLines={1}>{line.salt.toUpperCase()}</Text>
                   <Text style={{ fontWeight: '700', fontSize: 15 }}>{line.name}</Text>

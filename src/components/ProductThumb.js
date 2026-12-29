@@ -3,6 +3,7 @@ import { Image, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { C } from '../theme';
 import { Icon, Text } from '../ui';
 import { productKind } from '../productKind.mjs';
+import { Drawing } from './Drawing';
 
 const PRODUCT_IMAGES = {
   dolo650: require('../../assets/products/dolo-650.webp'),
@@ -58,7 +59,7 @@ export function resolveLocalProductImage(item) {
   return null;
 }
 
-export function ProductThumb({ item, size = 64, iconSize = 28, iconColor = C.primary, style, onPress }) {
+export function ProductThumb({ item, size = 64, style, onPress }) {
   const [failedUri, setFailedUri] = useState(null);
   const [expanded, setExpanded] = useState(false);
   const remoteUri = item?.imageUrl && item.imageUrl !== failedUri ? item.imageUrl : null;
@@ -100,7 +101,7 @@ export function ProductThumb({ item, size = 64, iconSize = 28, iconColor = C.pri
             />
           ) : (
             <>
-              <Icon name={kind.icon} size={iconSize} color={iconColor} />
+              <Drawing name={kind.key} size={Math.round(size * (size >= 60 && kind.label ? 0.6 : 0.72))} />
               {size >= 60 && kind.label ? <Text style={s.kind} numberOfLines={1}>{kind.label}</Text> : null}
             </>
           )}

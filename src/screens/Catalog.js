@@ -16,6 +16,8 @@ import { PrescriptionReadingBanner } from '../components/PrescriptionReadingBann
 import { ProductThumb } from '../components/ProductThumb';
 import { PRODUCT_TABS, productTab } from '../productKind.mjs';
 import { CareHomeIntro } from '../components/CareHomeIntro';
+import { SortMenu } from '../components/SortMenu';
+import { productSortKeys, sortProducts } from '../sorting.mjs';
 import { daysUntil, formatBatchExpiry, fuzzyMatchMedicine } from '../utils/trustHelpers.mjs';
 import { notify } from '../ui';
 
@@ -145,7 +147,7 @@ function MedCard({ m, onAskPharmacist }) {
   return (
     <Card style={{ marginBottom: 14, padding: 14 }}>
       <View style={{ flexDirection: 'row', gap: 12 }}>
-        <ProductThumb item={m} size={64} iconSize={30} style={c.thumb} onPress={() => navigation.navigate('ProductDetails', { item: m })} />
+        <ProductThumb item={m} size={64} style={c.thumb} onPress={() => navigation.navigate('ProductDetails', { item: m })} />
         <View style={{ flex: 1 }}>
           {(m.brand || m.pack) ? (
             <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6 }}>
@@ -287,7 +289,7 @@ function ProductTile({ m }) {
 
   return (
     <Card style={[c.tile, q > 0 && { borderColor: C.primary }]}>
-      <ProductThumb item={m} size={88} iconSize={40} style={c.tileThumb} onPress={open} />
+      <ProductThumb item={m} size={88} style={c.tileThumb} onPress={open} />
       <Pressable accessibilityRole="button" accessibilityLabel={`View ${m.name} details`} onPress={open} style={{ flex: 1, gap: 4 }}>
         <Badge text={t(badgeKey)} tone={tone} icon={badgeIcon} />
         <Text style={{ fontSize: 14, fontWeight: '700', lineHeight: 19, minHeight: 38 }} numberOfLines={2}>{m.name}</Text>
@@ -328,6 +330,7 @@ export function CatalogScreen({ navigation }) {
   const [q, setQ] = useState('');
   const [tab, setTab] = useState('all');
   const [view, setView] = useState(loadView);
+  const [sort, setSort] = useState('relevance');
   const { width } = useWindowDimensions();
   const listRef = useRef(null);
   const productsTop = useRef(0);
@@ -417,7 +420,8 @@ export function CatalogScreen({ navigation }) {
 
   const found = useMemo(() => medicines.filter((m) => fuzzyMatchMedicine(m, q)).map((m) => [productTab(m), m]), [medicines, q]);
   const tabs = PRODUCT_TABS.filter((x) => x.key === 'all' || x.key === tab || found.some(([key]) => key === x.key));
-  const list = found.filter(([key]) => tab === 'all' || key === tab).map(([, m]) => m);
+  const sortKeys = useMemo(() => productSortKeys(medicines), [medicines]);
+  const list = useMemo(() => sortProducts(found.filter(([key]) => tab === 'all' || key === tab).map(([, m]) => m), sort), [found, tab, sort]);
   // Rows of tiles, not FlatList columns: changing those rebuilds the list and loses the place on the page.
   const perRow = view === 'tiles' ? Math.min(6, Math.max(2, Math.floor((width - 20) / 190))) : 1;
   const rows = [];
@@ -644,6 +648,9 @@ export function CatalogScreen({ navigation }) {
                   );
                 })}
               </View>
+            </View>
+            <View style={{ marginBottom: 12 }}>
+              <SortMenu title={t('sortBy')} options={sortKeys.map((key) => [key, t(`sort_${key}`)])} value={sort} onChange={setSort} />
             </View>
             {catalogError ? <Text style={{ color: C.errText, fontSize: 12, marginBottom: 10 }}>{catalogError}</Text> : null}
           </View>

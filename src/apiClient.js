@@ -175,6 +175,7 @@ export function mapOfferToMedicine(offer) {
     mrp,
     icon,
     imageUrl: offer.imageUrl || offer.image_url || null,
+    orderRank: offer.orderRank || null, // 1 = ordered most in the app at this store
     isDevice: Boolean(offer.isDevice || offer.category === 'device'),
     batchNumber: offer.batchNumber || offer.batch,
     expiryDate: offer.expiryDate || offer.expiry,
@@ -288,6 +289,7 @@ export const customerApi = {
     apiRequest(`${apiPrefix}/orders/${encodeURIComponent(orderId)}/messages${peek ? '?peek=1' : ''}`, peek ? { timeoutMs: 6_000 } : {}),
   sendOrderMessage: (orderId, text) =>
     apiRequest(`${apiPrefix}/orders/${encodeURIComponent(orderId)}/messages`, { method: 'POST', body: { text } }),
+  getPopularLabItems: () => apiRequest(`${apiPrefix}/lab/popular`, { token: null }),
   listLabBookings: () => apiRequest(`${apiPrefix}/lab/bookings`),
   createLabBooking: (payload) => apiRequest(`${apiPrefix}/lab/bookings`, { method: 'POST', body: payload }),
   /** action: 'reschedule' ({ slotStart }) or 'cancel' ({ reason }) */

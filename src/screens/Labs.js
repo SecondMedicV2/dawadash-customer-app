@@ -1,15 +1,23 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Badge, Btn, Card, Footer, Icon, notify, Text, TextInput, T } from '../ui';
 import { Header } from './Catalog';
 import { LabBookingList, LabBookingSheet, Sheet } from './LabBookings';
-import { inrPaise } from '../apiClient';
+import { customerApi, inrPaise } from '../apiClient';
+import { useApp } from '../store';
 import { useRequireLogin } from '../useRequireLogin';
 import { CHECKUP_PACKAGES, LAB_TESTS, POPULAR_CHECKUPS, RATES_CHECKED_ON, searchLabItems } from '../labCatalog';
+import { labKind } from '../labKind.mjs';
+import { Drawing } from '../components/Drawing';
+import { SortMenu } from '../components/SortMenu';
+import { bookedFirst, labSortKeys, sortLabItems } from '../sorting.mjs';
 import { C } from '../theme';
 
 const rupees = (amount) => inrPaise(amount * 100);
 const PAGE_SIZE = 24;
+const SORT_NAMES = {
+  popular: 'Popular', priceLow: 'Price: low to high', priceHigh: 'Price: high to low', discount: 'Biggest discount', fastest: 'Fastest report', mostTests: 'Most tests included',
+};
 const MAX_TESTS = 20; // the API's limit for one booking
 const ratesDate = new Date(`${RATES_CHECKED_ON}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 const testCountText = (item) => (item.testCount === 1 ? '1 test' : `${item.testCount} tests`);
@@ -35,7 +43,7 @@ function LabTile({ item, added, onOpen, onToggle }) {
       <Pressable accessibilityRole="button" accessibilityLabel={`See what ${item.name} includes`} onPress={() => onOpen(item)} style={{ flex: 1, gap: 6 }}>
         <View style={s.tileTop}>
           <View style={s.tileIcon}>
-            <Icon name={item.kind === 'package' ? 'clipboard-check-outline' : 'flask-outline'} size={20} color={C.primaryDark} />
+            <Drawing name={labKind(item)} size={42} />
           </View>
           {item.percentOff > 0 && <Badge text={`${item.percentOff}% off`} tone="ok" />}
         </View>
@@ -69,6 +77,7 @@ function IncludedTests({ item }) {
   return item.groups.map((group) => (
     <View key={group.name} style={s.group}>
       <View style={s.groupHead}>
+        <Drawing name={labKind(group)} size={26} />
         <Text style={{ flex: 1, fontSize: 14, fontWeight: '700' }}>{group.name} ({group.tests.length})</Text>
         {group.price != null && <Text style={{ fontSize: 14, fontWeight: '800', color: C.primaryDark }}>{rupees(group.price)}</Text>}
       </View>
@@ -96,8 +105,17 @@ export function LabsScreen({ route }) {
   const { width } = useWindowDimensions();
   const perRow = Math.min(4, Math.max(2, Math.floor((width - 20) / 190)));
   const searching = query.trim().length > 0;
-  const foundTests = useMemo(() => searchLabItems(LAB_TESTS, query), [query]);
-  const foundPackages = useMemo(() => searchLabItems(CHECKUP_PACKAGES, query), [query]);
+  const { demoMode } = useApp();
+  const [sort, setSort] = useState('popular');
+  const [bookedIds, setBookedIds] = useState([]);
+  useEffect(() => {
+    // Without an answer the list starts with the tests Thyrocare features.
+    if (!demoMode) customerApi.getPopularLabItems().then(({ itemIds }) => setBookedIds(itemIds || [])).catch(() => {});
+  }, [demoMode]);
+  const sortKeys = labSortKeys(tab === 'packages');
+  const sortKey = sortKeys.includes(sort) ? sort : 'popular';
+  const foundTests = useMemo(() => sortLabItems(searchLabItems(bookedFirst(LAB_TESTS, bookedIds), query), sortKey), [query, bookedIds, sortKey]);
+  const foundPackages = useMemo(() => sortLabItems(searchLabItems(bookedFirst(CHECKUP_PACKAGES, bookedIds), query), sortKey), [query, bookedIds, sortKey]);
 
   // A lab notification opens the bookings.
   const showBookings = route.params?.showBookings;
@@ -157,7 +175,9 @@ export function LabsScreen({ route }) {
                 )}
               </View>
 
-              {tab === 'home' && !searching && (
+              <SortMenu title="Sort by" options={sortKeys.map((key) => [key, SORT_NAMES[key]])} value={sortKey} onChange={(key) => { setSort(key); setShown(PAGE_SIZE); }} />
+
+              {tab === 'home' && !searching && sortKey === 'popular' && (
                 <View style={{ gap: 12 }}>
                   <View style={s.sectionHead}>
                     <Text accessibilityRole="header" style={s.sectionTitle}>Popular packages</Text>
@@ -223,9 +243,12 @@ export function LabsScreen({ route }) {
             </View>
           )}
         >
-          <Text style={{ fontSize: 13, color: C.text2, lineHeight: 19 }}>
-            {testCountText(details)} · {details.sample} · {details.fasting ? 'Fast for 10–12 hours' : 'No fasting needed'} · Report in {details.reportTime}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <View style={[s.tileIcon, s.detailIcon]}><Drawing name={labKind(details)} size={56} /></View>
+            <Text style={{ flex: 1, fontSize: 13, color: C.text2, lineHeight: 19 }}>
+              {testCountText(details)} · {details.sample} · {details.fasting ? 'Fast for 10–12 hours' : 'No fasting needed'} · Report in {details.reportTime}
+            </Text>
+          </View>
           <Text style={{ fontSize: 12, color: C.muted }}>Thyrocare name: {details.labName}</Text>
           {details.groups.length > 0 && (
             <Text style={{ fontSize: 12, color: C.text2 }}>Each rate below is what Thyrocare charges for that test booked separately.</Text>
@@ -251,7 +274,8 @@ const s = StyleSheet.create({
   // Same side padding and border as a tile, so a short last row lines up with the rows above.
   tileGap: { flex: 1, paddingHorizontal: 13 },
   tileTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  tileIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: C.teal50, alignItems: 'center', justifyContent: 'center' },
+  tileIcon: { width: 56, height: 56, borderRadius: 14, backgroundColor: C.teal50, alignItems: 'center', justifyContent: 'center' },
+  detailIcon: { width: 76, height: 76 },
   tileMeta: { fontSize: 12, color: C.text2, lineHeight: 17 },
   priceLine: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 6 },
   mrp: { fontSize: 12, color: C.muted, textDecorationLine: 'line-through' },
