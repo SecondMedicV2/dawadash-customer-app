@@ -215,6 +215,15 @@ export const localCustomerApi = {
     return { message: mine };
   },
 
+  async getStoreChat(storeId, { peek = false } = {}) {
+    const messages = updateDemoState((draft) => undefined).chats[storeId] || [];
+    return { open: true, unread: 0, ...(peek ? {} : { messages }) };
+  },
+
+  async sendStoreMessage(storeId, text) {
+    return this.sendOrderMessage(storeId, text);
+  },
+
   async listRefillReminders() {
     return { reminders: updateDemoState((draft) => undefined).refillReminders };
   },

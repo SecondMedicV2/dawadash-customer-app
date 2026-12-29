@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useIsFocused } from '@react-navigation/native';
 import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { BRAND, C } from '../theme';
 import { Badge, Btn, Card, Footer, FulfillmentChoice, Icon, notify, SectionTitle, Stepper, T, Text } from '../ui';
@@ -9,6 +10,7 @@ import { inrPaise, needsPrescriptionUpload } from '../apiClient';
 import { Header } from './Catalog';
 import { AddressForm } from '../components/AddressForm';
 import { AskPharmacistModal } from '../components/AskPharmacistModal';
+import { OrderChat } from '../components/OrderChat';
 import { ProductThumb } from '../components/ProductThumb';
 import { OfflineBanner } from '../components/NetworkAndSkeleton';
 import { computeDeliveryFeePaise } from '../utils/trustHelpers.mjs';
@@ -55,6 +57,38 @@ async function openRazorpayWebCheckout(meta, user) {
   });
 }
 
+/** Chat with the pharmacy before ordering. It shows when an answer came. */
+function CartChat({ store, openKey }) {
+  const { fetchStoreChat, user } = useApp();
+  const { t } = useTranslation();
+  const requireLogin = useRequireLogin();
+  const focused = useIsFocused();
+  const [open, setOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
+  const storeId = store.id;
+  const signedIn = Boolean(user);
+
+  useEffect(() => { if (openKey) setOpen(true); }, [openKey]);
+  useEffect(() => {
+    if (!focused || open || !signedIn) return undefined;
+    const look = () => {
+      if (globalThis.document?.visibilityState === 'hidden') return;
+      fetchStoreChat(storeId, { peek: true }).then((chat) => setUnread(chat.unread || 0)).catch(() => undefined);
+    };
+    look();
+    const timer = setInterval(look, 15_000);
+    return () => clearInterval(timer);
+  }, [focused, open, signedIn, storeId, fetchStoreChat]);
+
+  return (
+    <>
+      <Btn icon="message-text-outline" variant={unread ? 'primary' : 'secondary'} title={unread ? `${t('chatNewReply')} (${unread})` : t('chatPharmacist')}
+        onPress={() => { if (requireLogin('Log in to chat with the pharmacist.')) { setUnread(0); setOpen(true); } }} style={{ marginTop: 10, minHeight: 48, alignSelf: 'stretch' }} />
+      <OrderChat visible={open} onClose={() => setOpen(false)} storeId={storeId} storeName={store.pharmacyName} />
+    </>
+  );
+}
+
 function Steps({ step }) {
   return (
     <Card style={{ paddingVertical: 14 }}>
@@ -87,7 +121,7 @@ function Tile({ icon, title, sub, onPress }) {
   );
 }
 
-export function CartScreen({ navigation }) {
+export function CartScreen({ navigation, route }) {
   const a = useApp();
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
@@ -263,6 +297,7 @@ export function CartScreen({ navigation }) {
           <T style={{ textAlign: 'center', marginVertical: 8 }}>Add medicines from a verified pharmacy, or reorder from a past prescription.</T>
           <Btn title="Browse medicines" icon="magnify" onPress={() => navigation.navigate('Medicines')} style={{ alignSelf: 'stretch', marginTop: 8 }} />
           <Btn title="Past prescriptions" icon="history" variant="soft" onPress={() => navigation.navigate('Refills')} style={{ alignSelf: 'stretch', marginTop: 10 }} />
+          {a.selectedRetailer ? <CartChat store={a.selectedRetailer} openKey={route?.params?.openChat} /> : null}
         </View>
       </View>
     );
@@ -316,6 +351,7 @@ export function CartScreen({ navigation }) {
                 <Text style={{ fontSize: 12, color: C.text2 }}>{a.selectedRetailer.address} · {a.selectedRetailer.locality}</Text>
               </View>
             </View>
+            <CartChat store={a.selectedRetailer} openKey={route?.params?.openChat} />
           </Card>
         )}
 
@@ -327,7 +363,11 @@ export function CartScreen({ navigation }) {
               <View style={s.rxThumb}><Icon name={a.prescription.source === 'pdf' ? 'file-pdf-box' : 'image-outline'} size={26} color={C.primaryDark} /></View>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontWeight: '700' }} numberOfLines={1}>{a.prescription.source === 'pdf' ? 'Prescription PDF' : 'Prescription photo'}</Text>
-                <Text style={{ color: C.primaryDark, fontSize: 12 }}>Attached for pharmacy review</Text>
+                {a.prescription.state === 'failed' ? (
+                  <Pressable accessibilityRole="button" onPress={a.retryPrescription} style={{ minHeight: 32, justifyContent: 'center' }}>
+                    <Text style={{ color: C.errText, fontSize: 12, fontWeight: '700' }}>Not sent. Tap to try again.</Text>
+                  </Pressable>
+                ) : <Text style={{ color: C.primaryDark, fontSize: 12 }}>{a.prescription.state === 'sending' ? 'Attached. Sending…' : 'Attached for pharmacy review'}</Text>}
               </View>
               <Pressable accessibilityLabel="Remove prescription" onPress={() => a.setPrescription(null)}><Icon name="close-circle" color={C.muted} /></Pressable>
             </View>

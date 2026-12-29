@@ -11,12 +11,12 @@ export function PrescriptionReadingBanner() {
   const navigation = useNavigation();
   if (!rx || rx.accepted) return null;
   const found = rx.result?.items?.length || 0;
-  const text = rx.status === 'reading'
-    ? 'Prescription saved. Finding your medicines…'
-    : found ? `We found ${found} medicine${found > 1 ? 's' : ''} on your prescription. Tap to check.` : 'We could not read your prescription. Tap to see what to do.';
+  const waiting = { sending: 'Prescription attached. Sending it…', reading: 'Prescription saved. Finding your medicines…' }[rx.status];
+  const failed = rx.status === 'failed';
+  const text = waiting || (failed ? 'Your prescription was not sent. Tap to try again.' : found ? `We found ${found} medicine${found > 1 ? 's' : ''} on your prescription. Tap to check.` : 'We could not read your prescription. Tap to see what to do.');
   return (
     <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Scanner', { review: true })} style={s.bar}>
-      {rx.status === 'reading' ? <ActivityIndicator size="small" color={C.primaryDark} /> : <Icon name={found ? 'file-document-check-outline' : 'alert-circle-outline'} size={18} color={C.primaryDark} />}
+      {waiting ? <ActivityIndicator size="small" color={C.primaryDark} /> : <Icon name={found ? 'file-document-check-outline' : 'alert-circle-outline'} size={18} color={C.primaryDark} />}
       <Text style={s.text}>{text}</Text>
       <Icon name="chevron-right" size={18} color={C.primaryDark} />
     </Pressable>

@@ -12,6 +12,7 @@ import { ANDROID_APP_DOWNLOAD_PATH, isWebOutsideAndroidApp } from '../appShell';
 import { AskPharmacistModal } from '../components/AskPharmacistModal';
 import { DemoBanner } from '../components/DemoBanner';
 import { Bone, OfflineBanner, SkeletonCard, SkeletonTiles } from '../components/NetworkAndSkeleton';
+import { DeliveryProblemBanner } from '../components/DeliveryProblem';
 import { PrescriptionReadingBanner } from '../components/PrescriptionReadingBanner';
 import { ProductThumb } from '../components/ProductThumb';
 import { PRODUCT_TABS, productTab } from '../productKind.mjs';
@@ -93,6 +94,7 @@ export function Header() {
         )}
     </View>
     {demoMode ? <DemoBanner /> : null}
+    <DeliveryProblemBanner />
     <PrescriptionReadingBanner />
     </>
   );

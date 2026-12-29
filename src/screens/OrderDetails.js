@@ -5,6 +5,7 @@ import { useApp } from '../store';
 import { useTranslation } from '../i18n';
 import { inrPaise } from '../apiClient';
 import { C } from '../theme';
+import { DeliveryProblemCard } from '../components/DeliveryProblem';
 import { OrderChat } from '../components/OrderChat';
 import { SkeletonCard } from '../components/NetworkAndSkeleton';
 import { ProductThumb } from '../components/ProductThumb';
@@ -608,7 +609,7 @@ export function OrderDetailsScreen({ navigation, route }) {
     ['file-check-outline', 'Order placed', `Sent to ${store.pharmacyName || 'the pharmacy'}`],
     ['package-variant-closed', 'Checked and packed', order.prescriptionRequired
       ? (order.prescriptionApproved ? 'Prescription approved by the pharmacist' : 'The pharmacist is checking your prescription') : 'The pharmacy is packing your order'],
-    pickup ? ['storefront-outline', 'Ready at counter', 'Collect it from the pharmacy'] : ['moped-outline', 'Out for delivery', order.rider?.fullName ? `Rider: ${order.rider.fullName}` : 'A rider will be assigned'],
+    pickup ? ['storefront-outline', 'Ready at counter', 'Collect it from the pharmacy'] : ['moped-outline', 'Out for delivery', order.storeDelivers ? 'The pharmacy brings it to you' : order.rider?.fullName ? `Rider: ${order.rider.fullName}` : 'A rider will be assigned'],
     ['check-decagram-outline', pickup ? 'Collected' : 'Delivered', order.paymentMode === 'cash_on_delivery' ? 'Pay in cash' : 'Paid online'],
   ];
 
@@ -633,13 +634,20 @@ export function OrderDetailsScreen({ navigation, route }) {
           <T style={{ fontSize: 13 }}>Placed {when(order.createdAt)}</T>
           {showsOtp(order) ? (
             <View style={s.otp}>
-              <Text style={{ flex: 1, fontSize: 13, color: C.text2, fontWeight: '600' }}>{pickup ? 'Share this OTP at the counter' : 'Share this OTP with the rider at your door'}</Text>
+              <Text style={{ flex: 1, fontSize: 13, color: C.text2, fontWeight: '600' }}>{pickup ? 'Share this OTP at the counter' : order.storeDelivers ? 'Share this OTP with the pharmacy at your door' : 'Share this OTP with the rider at your door'}</Text>
               <Badge text={`OTP ${order.deliveryOtp}`} tone="mint" />
             </View>
           ) : null}
           {stage < 0 && order.rejectionReason ? <Text style={{ fontSize: 13, color: C.errText, marginTop: 8 }}>Reason: {order.rejectionReason}</Text> : null}
           {canRetry ? <Btn small disabled={busy} title={busy ? 'Updating…' : 'Retry payment'} icon="refresh" onPress={() => handleRetryPayment(order)} style={{ marginTop: 10 }} /> : null}
         </Card>
+
+        {order.doorProblem ? (
+          <DeliveryProblemCard order={order} onChanged={show} renderAddresses={({ save, close }) => (
+            <AddressPicker order={order} addresses={addresses} changeOrder={save} onClose={close}
+              onDone={(next) => { close(); show(next); notify('The rider has been told', 'Please keep your phone near you.'); }} />
+          )} />
+        ) : null}
 
         <Card>
           <SectionTitle icon="storefront-outline" title={store.pharmacyName || 'Pharmacy'} />
@@ -660,7 +668,7 @@ export function OrderDetailsScreen({ navigation, route }) {
           <ChangeOrderCard order={order} addresses={addresses} changeOrder={changeOrder} onChanged={show} onCancel={handleCancel} busy={busy} />
         ) : null}
 
-        {!pickup && ['rider_assigned', 'picked_up', 'out_for_delivery'].includes(status) ? <LiveTrackingPanel order={order} fetchOrderTracking={fetchOrderTracking} /> : null}
+        {!pickup && !order.storeDelivers && ['rider_assigned', 'picked_up', 'out_for_delivery'].includes(status) ? <LiveTrackingPanel order={order} fetchOrderTracking={fetchOrderTracking} /> : null}
 
         {stage > 0 ? (
           <Card>

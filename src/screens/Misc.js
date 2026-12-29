@@ -13,12 +13,12 @@ import { compressPrescriptionPhoto, removeTemporaryPhoto } from '../prescription
 
 const PDF_MAX_BYTES = 10 * 1024 * 1024;
 
-const BUSY_TEXT = { uploading: 'SAVING…' };
+const BUSY_TEXT = { uploading: 'SENDING…' };
 
 const Corner = ({ style }) => <View style={[s.corner, style]} />;
 
 export function ScannerScreen({ navigation, route }) {
-  const { attachPrescription, replaceOrderPrescription, prescriptionReading, acceptPrescriptionReading, cart, setQty, user } = useApp();
+  const { attachPrescription, retryPrescription, replaceOrderPrescription, prescriptionReading, acceptPrescriptionReading, cart, setQty, user } = useApp();
   const requireLogin = useRequireLogin();
   const [busy, setBusy] = useState(null); // null | 'picking' | 'uploading'
   // After a scan, or opened from the "we found your medicines" bar: show the prescription instead of the camera.
@@ -35,41 +35,33 @@ export function ScannerScreen({ navigation, route }) {
   const select = async (source, pick) => {
     if (!requireLogin('Log in to scan your prescription. It is kept private to you and your pharmacy.')) return;
     setBusy('picking');
-    let originalPhoto;
-    let compressedPhoto;
     try {
       const result = await pick();
       if (result.canceled) return;
-      let asset = result.assets[0];
-      if (source === 'camera') {
-        originalPhoto = asset.uri;
-        asset = await compressPrescriptionPhoto(asset);
-        compressedPhoto = asset?.uri;
-      }
-      if (!asset) {
-        notify('Photo exceeds 500 KB', 'Retake the photo or choose a PDF.');
-        return;
-      }
-      if (asset.size > PDF_MAX_BYTES) {
+      const asset = result.assets[0];
+      if (source === 'pdf' && asset.size > PDF_MAX_BYTES) {
         notify('PDF is too large', 'Choose a PDF under 10 MB or take a photo.');
         return;
       }
-      setBusy('uploading');
-      const { uri, mimeType, file } = asset;
-      const input = { uri, mimeType, file, source };
+      const prepare = async () => {
+        if (source === 'pdf') return { file: asset.file, uri: asset.uri, mimeType: asset.mimeType };
+        await new Promise((done) => { setTimeout(done, 60); }); // first show that it is attached: this keeps the phone busy
+        const file = await compressPrescriptionPhoto(asset);
+        removeTemporaryPhoto(asset.uri);
+        return { file, mimeType: 'image/jpeg' };
+      };
       const orderId = route.params?.orderId;
       if (orderId) {
-        await replaceOrderPrescription(orderId, input);
+        setBusy('uploading');
+        await replaceOrderPrescription(orderId, { source, ...(await prepare()) });
         if (navigation.isFocused()) navigation.goBack();
         return;
       }
-      await attachPrescription(input);
+      attachPrescription({ source, prepare });
       setShowSaved(true);
     } catch {
       notify('Prescription not attached', 'Please try again.');
     } finally {
-      removeTemporaryPhoto(originalPhoto);
-      removeTemporaryPhoto(compressedPhoto);
       setBusy(null);
     }
   };
@@ -97,12 +89,25 @@ export function ScannerScreen({ navigation, route }) {
   const carryOn = () => navigation.popTo('Main', { screen: Object.values(cart).some((n) => n > 0) ? 'Cart' : 'Medicines' });
   const scanAgain = () => setShowSaved(false);
 
+  if (saved?.status === 'failed') {
+    return (
+      <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 16, gap: 14 }}>
+        <Card>
+          <SectionTitle icon="alert-circle-outline" title="Prescription not sent" style={{ marginBottom: 6 }} />
+          <T>Check your internet, then try again. You do not have to take the photo again.</T>
+        </Card>
+        <Btn title="Try again" icon="refresh" onPress={retryPrescription} />
+        <Btn title="Scan again" icon="camera" variant="soft" onPress={scanAgain} />
+      </ScrollView>
+    );
+  }
+
   if (saved && !reading) {
     return (
       <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 16, gap: 14 }}>
         <Card>
-          <SectionTitle icon="check-circle-outline" title="Prescription saved" style={{ marginBottom: 6 }} />
-          <T>You do not have to wait. We are finding your medicines and will tell you when they are ready.</T>
+          <SectionTitle icon="check-circle-outline" title={saved.status === 'sending' ? 'Prescription attached' : 'Prescription saved'} style={{ marginBottom: 6 }} />
+          <T>{saved.status === 'sending' ? 'We are sending it now. You can carry on.' : 'You do not have to wait. We are finding your medicines and will tell you when they are ready.'}</T>
         </Card>
         <Btn title="Continue with prescription" icon="arrow-right" onPress={carryOn} />
         <Btn title="Scan again" icon="camera" variant="soft" onPress={scanAgain} />

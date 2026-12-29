@@ -78,11 +78,14 @@ export function AppProvider({ children, services = customerServices, api = custo
   const [cart, setCart] = useState(savedCart.cart);
   const [cartRetailerId, setCartRetailerId] = useState(savedCart.retailerId);
   const [prescription, setPrescriptionState] = useState(null);
-  // { id, status: 'reading' | 'done', result }: the prescription is read after it is saved, while the customer carries on.
+  // { id, status: 'sending' | 'failed' | 'reading' | 'done', result }: it is sent and read while the customer carries on.
   const [prescriptionReading, setPrescriptionReading] = useState(null);
+  const rxJob = useRef(null); // the sending of the attached prescription: { promise, run }
   const setPrescription = useCallback((next) => {
     setPrescriptionState(next);
-    if (!next) setPrescriptionReading(null);
+    if (next) return;
+    setPrescriptionReading(null);
+    rxJob.current = null; // an upload that is still running no longer counts
   }, []);
   const [addressPins, setAddressPins] = useState(loadPins);
   const [orders, setOrders] = useState([]);
@@ -477,6 +480,9 @@ export function AppProvider({ children, services = customerServices, api = custo
   }, [areas]);
 
   /** This phone's exact position now and the name of the place; leaves the shopping location alone. */
+  /** Only the point, at once: locateHere also looks up the name of the place. */
+  const locateSpot = useCallback(() => detectDeviceGps({ fresh: true }), []);
+
   const locateHere = useCallback(async () => {
     const gps = await detectDeviceGps({ fresh: true });
     return { ...gps, place: await reverseGeocodePlace(gps, { areas }) };
@@ -663,6 +669,7 @@ export function AppProvider({ children, services = customerServices, api = custo
     mimeType: input.mimeType || (input.source === 'pdf' ? 'application/pdf' : 'image/jpeg'),
     fileName: input.file?.name || input.fileName || undefined,
     ...(orderId ? { orderId } : {}),
+    sizeBytes: input.file?.size,
     file: input.file,
   }), [api]);
 
@@ -694,21 +701,43 @@ export function AppProvider({ children, services = customerServices, api = custo
     return { ...reading, store };
   }, [api, selectedRetailer]);
 
-  /** Saves the prescription and returns at once. Reading it takes up to a minute and goes on in the background. */
-  const attachPrescription = useCallback(async (picked) => {
-    const input = await withFile(picked);
+  /**
+   * Attaches the prescription at once; making it small, sending it and reading it go on in the background.
+   * prepare() returns { file, mimeType }. Placing the order waits for the sending (rxJob).
+   */
+  const attachPrescription = useCallback(({ source, prepare }) => {
     const online = Boolean(loadStoredSession().token);
-    const saved = online
-      ? await uploadPrescriptionFile(input)
-      : await (services.uploadPrescription || services.attachPrescription)(input);
-    setPrescription(online ? { ...input, id: saved.id, status: saved.status } : { ...input, ...saved, draftOnly: true });
-    setPrescriptionReading({ id: saved.id, status: 'reading', result: null });
-    void readPrescription(saved.id).then((result) => {
-      // Removed, replaced or already ordered meanwhile: this answer is no longer wanted.
-      setPrescriptionReading((now) => (now?.id === saved.id ? { ...now, status: 'done', result } : now));
-    });
-    return saved;
-  }, [services, uploadPrescriptionFile, withFile, readPrescription, setPrescription]);
+    const localId = `local-${Date.now()}`;
+    const job = {};
+    const isCurrent = () => rxJob.current === job;
+    const send = async () => {
+      job.input = job.input || { source, ...(await prepare()) };
+      return online ? uploadPrescriptionFile(job.input) : (services.uploadPrescription || services.attachPrescription)(job.input);
+    };
+    job.run = () => {
+      setPrescription({ source, state: 'sending' });
+      setPrescriptionReading({ id: localId, status: 'sending', result: null });
+      job.promise = send();
+      job.promise.then((saved) => {
+        if (!isCurrent()) return;
+        setPrescription(online ? { ...job.input, id: saved.id, status: saved.status } : { ...job.input, ...saved, draftOnly: true });
+        setPrescriptionReading({ id: saved.id, status: 'reading', result: null });
+        void readPrescription(saved.id).then((result) => {
+          // Removed, replaced or already ordered meanwhile: this answer is no longer wanted.
+          setPrescriptionReading((now) => (now?.id === saved.id ? { ...now, status: 'done', result } : now));
+        });
+      }, () => {
+        if (!isCurrent()) return;
+        setPrescription({ source, state: 'failed' });
+        setPrescriptionReading({ id: localId, status: 'failed', result: null });
+      });
+      return job.promise;
+    };
+    rxJob.current = job;
+    void job.run().catch(() => undefined); // shown as 'failed' above
+  }, [services, uploadPrescriptionFile, readPrescription, setPrescription]);
+
+  const retryPrescription = useCallback(() => { void rxJob.current?.run().catch(() => undefined); }, []);
 
   /** The customer opened the result: only now do the matched medicines go into the cart, once. */
   const acceptPrescriptionReading = useCallback(() => {
@@ -744,8 +773,14 @@ export function AppProvider({ children, services = customerServices, api = custo
     if (!retailerId) throw new Error('Select a nearby verified pharmacy before placing an order.');
 
     let resolvedRxId = prescriptionId || prescription?.id || null;
+    if (prescription?.state && rxJob.current) { // still on its way, or it failed: the order needs it first
+      const saved = await (prescription.state === 'failed' ? rxJob.current.run() : rxJob.current.promise).catch(() => {
+        throw new Error('Your prescription could not be sent. Check your internet and try again.');
+      });
+      resolvedRxId = saved.id;
+    }
     // Already uploaded prescriptions keep their id; only one picked before signing in still has to be sent.
-    if (prescription && (!resolvedRxId || prescription.draftOnly)) {
+    if (prescription && !prescription.state && (!resolvedRxId || prescription.draftOnly)) {
       const savedRx = await uploadPrescriptionFile(prescription);
       resolvedRxId = savedRx.id;
     }
@@ -947,6 +982,10 @@ export function AppProvider({ children, services = customerServices, api = custo
   // The chat of one order. peek: only whether it is open and how many messages are new.
   const fetchOrderChat = useCallback((orderId, options) => api.getOrderChat(orderId, options), [api]);
   const sendOrderMessage = useCallback((orderId, text) => api.sendOrderMessage(orderId, text), [api]);
+  /** Before there is an order: the chat with the pharmacy of the cart. */
+  const fetchStoreChat = useCallback((storeId, options) => api.getStoreChat(storeId, options), [api]);
+  const sendStoreMessage = useCallback((storeId, text) => api.sendStoreMessage(storeId, text), [api]);
+  const answerDelivery = useCallback(async (orderId, payload) => (await api.answerDelivery(orderId, payload)).order, [api]);
 
   const loadRefillReminders = useCallback(async () => {
     if (!api?.listRefillReminders) return [];
@@ -1004,6 +1043,9 @@ export function AppProvider({ children, services = customerServices, api = custo
     setOrders,
     fetchOrderChat,
     sendOrderMessage,
+    fetchStoreChat,
+    sendStoreMessage,
+    answerDelivery,
     refillReminders,
     loadRefillReminders,
     saveRefillReminder,
@@ -1075,6 +1117,7 @@ export function AppProvider({ children, services = customerServices, api = custo
     attachPrescription,
     replaceOrderPrescription,
     prescriptionReading,
+    retryPrescription,
     acceptPrescriptionReading,
     addressPins,
     pinAddressHere,
@@ -1082,6 +1125,7 @@ export function AppProvider({ children, services = customerServices, api = custo
     setAddressPin,
     placeLabBooking,
     locateHere,
+    locateSpot,
     subscribeOrderStatus,
   };
 

@@ -8,25 +8,30 @@ import { when } from '../orderDetails.mjs';
 
 const POLL_MS = 8000; // in case the live channel is down
 
-/** The customer and the pharmacy write to each other about one order. refreshKey: changes when the order was reloaded. */
-export function OrderChat({ visible, onClose, order, storeName, refreshKey }) {
-  const { fetchOrderChat, sendOrderMessage } = useApp();
+/**
+ * The customer and the pharmacy write to each other about one order or, before there is an order, about the cart (storeId).
+ * refreshKey: changes when the order was reloaded.
+ */
+export function OrderChat({ visible, onClose, order = null, storeId = null, storeName, refreshKey }) {
+  const app = useApp();
+  const fetchChat = order ? app.fetchOrderChat : app.fetchStoreChat;
+  const sendMessage = order ? app.sendOrderMessage : app.sendStoreMessage;
   const { t } = useTranslation();
   const [chat, setChat] = useState(null); // { open, messages }
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const scroller = useRef(null);
-  const orderId = order.id;
+  const chatId = order?.id || storeId;
 
   const load = useCallback(async () => {
     try {
-      setChat(await fetchOrderChat(orderId));
+      setChat(await fetchChat(chatId));
       setError('');
     } catch (err) {
       setError(err?.message || 'Could not load the chat.');
     }
-  }, [fetchOrderChat, orderId]);
+  }, [fetchChat, chatId]);
 
   useEffect(() => {
     if (!visible) return undefined;
@@ -41,7 +46,7 @@ export function OrderChat({ visible, onClose, order, storeName, refreshKey }) {
     if (!text || sending) return;
     setSending(true);
     try {
-      await sendOrderMessage(orderId, text);
+      await sendMessage(chatId, text);
       setDraft('');
       await load();
     } catch (err) {
@@ -59,7 +64,7 @@ export function OrderChat({ visible, onClose, order, storeName, refreshKey }) {
           <View style={s.header}>
             <View style={{ flex: 1 }}>
               <Text style={{ fontSize: 17, fontWeight: '800' }}>{storeName || 'Pharmacy'}</Text>
-              <Text style={{ fontSize: 12, color: C.text2 }}>Order {order.orderNumber}</Text>
+              <Text style={{ fontSize: 12, color: C.text2 }}>{order ? `Order ${order.orderNumber}` : t('chatPharmacist')}</Text>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="Close chat" onPress={onClose} style={s.close}>
               <Icon name="close" size={22} color={C.text2} />
@@ -70,7 +75,7 @@ export function OrderChat({ visible, onClose, order, storeName, refreshKey }) {
           <ScrollView ref={scroller} style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingVertical: 8 }}
             onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: false })}>
             {!chat && !error ? <Text style={s.note}>{t('loading')}</Text> : null}
-            {chat?.open && !messages.length ? <Text style={s.note}>Ask the pharmacy anything about this order. They reply here.</Text> : null}
+            {chat?.open && !messages.length ? <Text style={s.note}>{order ? 'Ask the pharmacy anything about this order. They reply here.' : 'Ask the pharmacist anything about your medicines. They reply here.'}</Text> : null}
             {messages.map((m) => {
               const mine = m.sender === 'CUSTOMER';
               return (
@@ -92,7 +97,7 @@ export function OrderChat({ visible, onClose, order, storeName, refreshKey }) {
               <Btn title={sending ? 'Sending…' : 'Send'} disabled={sending || !draft.trim()} onPress={send} style={{ minHeight: 46 }} />
             </View>
           )}
-          {chat?.open ? <Text style={{ fontSize: 11, color: C.text2 }}>This chat closes 24 hours after the order ends.</Text> : null}
+          {chat?.open ? <Text style={{ fontSize: 11, color: C.text2 }}>{order ? 'This chat closes 24 hours after the order ends.' : 'When you order, this chat goes on in your order.'}</Text> : null}
         </View>
       </KeyboardAvoidingView>
     </Modal>

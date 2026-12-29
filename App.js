@@ -221,7 +221,7 @@ function Root() {
 }
 
 export default function App() {
-  const demoMode = demoModeEnabled();
+  const [demoMode] = useState(demoModeEnabled); // once: the address bar loses ?demo=1 on the first tab change
   const [fontsLoaded, fontError] = useFonts(FONTS);
   const [waitedForFonts, setWaitedForFonts] = useState(false);
   const ready = fontsLoaded || Boolean(fontError) || waitedForFonts;
@@ -241,6 +241,14 @@ export default function App() {
     if (!navigationRef.isReady()) return false;
     if (data?.orderId && ['ORDER_MESSAGE', 'PHARMACIST_REPLY'].includes(data.eventType)) {
       navigationRef.navigate('OrderDetails', { orderId: data.orderId, openChat: data.notificationId || Date.now() });
+      return true;
+    }
+    if (data?.eventType === 'CART_MESSAGE') {
+      navigationRef.navigate('Main', { screen: 'Cart', params: { openChat: data.notificationId || Date.now() } });
+      return true;
+    }
+    if (data?.orderId && data.eventType === 'DELIVERY_PROBLEM') {
+      navigationRef.navigate('OrderDetails', { orderId: data.orderId });
       return true;
     }
     if (data?.eventType === 'PHARMACIST_REPLY') {

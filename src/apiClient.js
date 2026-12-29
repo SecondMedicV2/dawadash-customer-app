@@ -233,6 +233,7 @@ export const customerApi = {
       method: 'PUT',
       headers: { 'Content-Type': payload.mimeType || 'image/jpeg' },
       body: file,
+      signal: globalThis.AbortSignal?.timeout?.(60_000), // never "sending" for ever
     });
     if (!put.ok) throw new ApiError('The prescription did not upload. Please try again.', put.status, 'UPLOAD_FAILED');
     return res.prescription;
@@ -290,6 +291,12 @@ export const customerApi = {
   sendOrderMessage: (orderId, text) =>
     apiRequest(`${apiPrefix}/orders/${encodeURIComponent(orderId)}/messages`, { method: 'POST', body: { text } }),
   getPopularLabItems: () => apiRequest(`${apiPrefix}/lab/popular`, { token: null }),
+  getStoreChat: (storeId, { peek = false } = {}) =>
+    apiRequest(`${apiPrefix}/stores/${encodeURIComponent(storeId)}/messages${peek ? '?peek=1' : ''}`, peek ? { timeoutMs: 6_000 } : {}),
+  sendStoreMessage: (storeId, text) =>
+    apiRequest(`${apiPrefix}/stores/${encodeURIComponent(storeId)}/messages`, { method: 'POST', body: { text } }),
+  /** The rider could not hand the order over. payload: { addressId } or { latitude, longitude }, and a note; {} = I am here. */
+  answerDelivery: (orderId, payload) => apiRequest(`${apiPrefix}/orders/${encodeURIComponent(orderId)}/delivery-answer`, { method: 'POST', body: payload }),
   listLabBookings: () => apiRequest(`${apiPrefix}/lab/bookings`),
   createLabBooking: (payload) => apiRequest(`${apiPrefix}/lab/bookings`, { method: 'POST', body: payload }),
   /** action: 'reschedule' ({ slotStart }) or 'cancel' ({ reason }) */
